@@ -4,7 +4,49 @@ A small, open-source command-line toolkit for creators and digital agencies.
 Convert local videos into vertical MP4 files for Reels, Shorts, and TikTok
 using FFmpeg, produce editable SRT subtitles with the optional
 faster-whisper module, or automatically reframe around a detected face with
-OpenCV. All tools process media locally without a paid API.
+OpenCV. All tools process media locally without a paid API. The optional browser-based
+**Metarise Studio** interface brings the three tools into one workspace.
+
+## Metarise Studio (graphical interface)
+
+Launch the Studio after cloning this repository:
+
+```sh
+python3 studio.py
+```
+
+The app opens in your default browser at `http://127.0.0.1:8765` (loopback
+only). Python's standard library handles the local server; there is no web
+framework, frontend build step, online account, or subscription to install.
+For basic vertical conversions, install FFmpeg as described below. To enable
+smart crop and automatic subtitles, install their optional dependencies:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements-smart-crop.txt -r requirements-subtitles.txt
+python3 studio.py
+```
+
+On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
+environment. The first subtitle transcription can download model weights.
+
+- Import a local video or audio file (up to 2 GB).
+- Select **Vertical video**, **Smart crop**, or **Subtitles** in the sidebar.
+- Adjust settings and start the export. Watch real job status and engine logs.
+- Preview the exported MP4 or SRT, then download the result.
+
+If a dependency is missing, the app shows its installation instructions.
+The source preview depends on browser codec support; a file may be usable
+by FFmpeg even if the browser cannot preview it. One export can run at a
+time. Uploaded copies, job logs, and outputs are kept in a temporary local
+directory while Studio is running. Download results before stopping the
+server (Ctrl+C); temporary files and in-memory job history are not intended
+for persistent storage. Never treat the local HTTP interface as a public
+web server.
+
+For headless launch, use `python3 studio.py --no-browser`. If the default
+port is occupied, use `python3 studio.py --port 8766`.
 
 ## What it does
 
@@ -163,6 +205,8 @@ continuity in crowds or across scene cuts. Review the crop before publishing.
 
 ```sh
 python3 -m unittest -v
+# Optional Node.js 18+ DOM-adapter smoke test:
+node --test test_studio_ui.js
 ```
 
 Unit tests use the standard library. Integration tests generate short synthetic
@@ -174,7 +218,12 @@ a separate test with a downloaded model and an authorized speech sample.
 Smart crop tests verify tracking, smoothing, missing-face behavior, PGM
 analysis decoding, and actual FFmpeg crop motion and audio preservation
 using synthetic video and simulated face detections. The OpenCV detector
-itself still needs validation on real face footage.
+itself still needs validation on real face footage. Studio tests exercise the
+local HTTP API, authorization, upload validation, job routing and the real
+FFmpeg export/download path. Optional-engine jobs are mocked. The dependency-free
+Node smoke test exercises client-side controls and the three job payloads
+with a DOM adapter, not a rendered browser. A live browser visual and
+playback check is still required.
 
 ## Current scope
 
