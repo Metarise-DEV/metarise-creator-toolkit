@@ -1,0 +1,86 @@
+/* Dependency-free DOM-adapter smoke test. Does not replace a real browser test.
+   Run: node --test test_studio_ui.js */
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+test("Studio UI routes tools, validates readiness, uploads and downloads an export", async () => {
+  const html = fs.readFileSync(path.join(__dirname, "studio.html"), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "duplicate HTML ids");
+  class Element {
+    constructor(attrs = {}) {
+      Object.assign(this, {hidden:false, disabled:false, value:"", checked:false,
+        textContent:"", style:{}, dataset:{}, attributes:{}, events:{}}, attrs);
+      this.classList = {add(){}, remove(){}, toggle(){}};
+    }
+    addEventListener(name, callback) { this.events[name] = callback; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    removeAttribute(name) { delete this.attributes[name]; }
+    pause() {} load() {} click() { return this.events.click?.(); }
+  }
+  const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+  for (const [id, value] of Object.entries({resolution:"360,640", fps:"30",
+      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small"}))
+    elements[id].value = value;
+  const modeButtons = ["reframe","smart","subtitles"].map(mode=>new Element({dataset:{mode}}));
+  const framingButtons = ["crop","pad"].map(framing=>new Element({dataset:{framing}}));
+  const requests = [];
+  let selectedResponse = {id:"a".repeat(32),mode:"reframe",status:"done",name:"clip-vertical.mp4",log:"done"};
+  const doc = {
+    getElementById(id){ assert.ok(elements[id], "Unknown element: "+id); return elements[id]; },
+    querySelector(selector){ assert.equal(selector,'meta[name="studio-token"]');return {content:"test-token"}; },
+    querySelectorAll(selector){ return selector==="[data-mode]"?modeButtons:framingButtons; }
+  };
+  const fakeFetch = async (url, options={}) => {
+    requests.push([url, options]);
+    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true})};
+    if(url==="/api/jobs") return {ok:true,json:async()=>selectedResponse};
+    if(url.includes("/output")) return {ok:true,text:async()=>"1\n00:00:00,000 --> 00:00:01,000\nمرحبا"};
+    throw Error("Unexpected request "+url);
+  };
+  class FakeXHR {
+    constructor(){this.upload={};this.headers={};this.status=201;}
+    open(method,url){assert.equal(method,"POST");assert.equal(url,"/api/upload");}
+    setRequestHeader(key,value){this.headers[key]=value;}
+    send(file){
+      assert.equal(this.headers["X-Studio-Token"],"test-token");
+      this.responseText=JSON.stringify({id:"source",name:file.name,size:file.size});
+      this.onload();
+    }
+  }
+  const context = vm.createContext({document:doc, fetch:fakeFetch, XMLHttpRequest:FakeXHR,
+    URL:{createObjectURL:()=>"blob:local-video",revokeObjectURL(){}},encodeURIComponent,
+    clearTimeout(){},setTimeout(){throw Error("unexpected polling")},console});
+  vm.runInContext(script, context);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(elements.engineText.textContent,"FFmpeg ready");
+  assert.equal(elements.run.disabled,true);
+  vm.runInContext('upload({name:"clip.mp4",size:1024})',context);
+  assert.equal(elements.run.disabled,false);
+  framingButtons[1].click();
+  await elements.run.click();
+  assert.equal(elements.activityState.textContent,"Completed");
+  assert.equal(elements.outputTab.disabled,false);
+  assert.match(elements.download.href,/\/api\/jobs\/a{32}\/output/);
+  assert.equal(JSON.parse(requests.find(r=>r[0]==="/api/jobs")[1].body).settings.framing,"pad");
+  modeButtons[1].click();
+  assert.equal(elements.smartGroup.hidden,false);
+  assert.equal(elements.framingGroup.hidden,true);
+  selectedResponse={...selectedResponse,mode:"smart",name:"clip-smart.mp4"};
+  await elements.run.click();
+  const smartBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(smartBody.mode,"smart");assert.equal(smartBody.settings.detect_fps,5);
+  modeButtons[2].click();
+  assert.equal(elements.subtitleGroup.hidden,false);
+  assert.equal(elements.resolutionGroup.hidden,true);
+  selectedResponse={...selectedResponse,mode:"subtitles",name:"clip-captions.srt"};
+  await elements.run.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  const subtitleBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(subtitleBody.mode,"subtitles");assert.equal(subtitleBody.settings.language,"ar");
+  assert.match(elements.captionView.textContent,/مرحبا/);
+});
