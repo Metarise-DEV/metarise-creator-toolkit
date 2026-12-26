@@ -24,9 +24,9 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   }
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   for (const [id, value] of Object.entries({resolution:"360,640", fps:"30",
-      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small"}))
+      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20"}))
     elements[id].value = value;
-  const modeButtons = ["reframe","smart","subtitles"].map(mode=>new Element({dataset:{mode}}));
+  const modeButtons = ["reframe","smart","subtitles","burn"].map(mode=>new Element({dataset:{mode}}));
   const framingButtons = ["crop","pad"].map(framing=>new Element({dataset:{framing}}));
   const requests = [];
   let selectedResponse = {id:"a".repeat(32),mode:"reframe",status:"done",name:"clip-vertical.mp4",log:"done"};
@@ -37,7 +37,8 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   };
   const fakeFetch = async (url, options={}) => {
     requests.push([url, options]);
-    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true})};
+    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true})};
+    if(url==="/api/captions") return {ok:true,json:async()=>({id:"imported-caption",name:"captions.srt"})};
     if(url==="/api/jobs") return {ok:true,json:async()=>selectedResponse};
     if(url.includes("/output")) return {ok:true,text:async()=>"1\n00:00:00,000 --> 00:00:01,000\nمرحبا"};
     throw Error("Unexpected request "+url);
@@ -83,4 +84,19 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   const subtitleBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
   assert.equal(subtitleBody.mode,"subtitles");assert.equal(subtitleBody.settings.language,"ar");
   assert.match(elements.captionView.textContent,/مرحبا/);
+  modeButtons[3].click();
+  assert.equal(elements.burnGroup.hidden,false);
+  assert.equal(elements.run.disabled,true);
+  elements.useLastCaption.click();
+  assert.equal(elements.run.disabled,false);
+  selectedResponse={...selectedResponse,mode:"burn",name:"clip-captioned.mp4"};
+  await elements.run.click();
+  let burnBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(burnBody.mode,"burn");assert.equal(burnBody.settings.style,"pop");
+  assert.equal(burnBody.caption_job_id,"a".repeat(32));
+  await vm.runInContext('uploadCaption({name:"captions.srt",size:1024})',context);
+  await elements.run.click();
+  burnBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(burnBody.caption_id,"imported-caption");
+  assert.equal(elements.captionName.textContent,"captions.srt");
 });
