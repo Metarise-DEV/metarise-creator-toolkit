@@ -24,10 +24,11 @@ import webbrowser
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 2 * 1024**3
 MAX_JSON = 32 * 1024
+MAX_CAPTIONS = 5 * 1024**2
 MEDIA_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mp3",
                     ".wav", ".m4a", ".aac", ".flac", ".ogg", ".aiff"}
 MODE_NAMES = {"reframe": "Vertical conversion", "smart": "Face-aware crop",
-              "subtitles": "Automatic subtitles"}
+              "subtitles": "Automatic subtitles", "burn": "Animated captions"}
 
 
 def integer(data: dict, key: str, default: int, lo: int, hi: int,
@@ -53,10 +54,23 @@ def choice(data: dict, key: str, default: str, options: set[str]) -> str:
     return value
 
 
-def build_job(mode: str, source: Path, output: Path, settings: dict) -> list[str]:
+def build_job(mode: str, source: Path, output: Path, settings: dict,
+              captions: Path | None = None) -> list[str]:
     """Validate settings and construct a subprocess argument list, never a shell command."""
     if mode not in MODE_NAMES or not isinstance(settings, dict):
         raise ValueError("Unknown processing mode or invalid settings.")
+    if mode == "burn":
+        if captions is None:
+            raise ValueError("Import a corrected SRT or reuse generated captions.")
+        style = choice(settings, "style", "pop", {"clean", "pop", "accent"})
+        font = choice(settings, "font", "DejaVu Sans",
+                      {"DejaVu Sans", "Arial", "Noto Sans", "Noto Sans Arabic"})
+        position = choice(settings, "position", "bottom", {"bottom", "center", "top"})
+        return [sys.executable, "-u", str(ROOT / "burn_captions.py"), str(source),
+                str(captions), str(output), "--style", style, "--font", font,
+                "--position", position, "--size", str(integer(settings, "size", 42, 20, 80)),
+                "--margin", str(integer(settings, "margin", 15, 0, 35)),
+                "--crf", str(integer(settings, "crf", 20, 0, 51))]
     if mode == "subtitles":
         model = choice(settings, "model", "small",
                        {"tiny", "base", "small", "medium", "large-v3"})
@@ -87,17 +101,28 @@ def build_job(mode: str, source: Path, output: Path, settings: dict) -> list[str
 
 
 def capabilities() -> dict:
-    return {"ffmpeg": shutil.which("ffmpeg") is not None,
+    ffmpeg = shutil.which("ffmpeg")
+    burn = False
+    if ffmpeg and shutil.which("ffprobe"):
+        try:
+            filters = subprocess.check_output([ffmpeg, "-hide_banner", "-filters"],
+                                               stderr=subprocess.STDOUT, timeout=5)
+            burn = b"Render ASS subtitles" in filters
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"ffmpeg": ffmpeg is not None, "burn": burn,
             "smart": importlib.util.find_spec("cv2") is not None
                      and importlib.util.find_spec("numpy") is not None,
             "subtitles": importlib.util.find_spec("faster_whisper") is not None}
 
 
-def safe_name(value: str) -> str:
+def safe_name(value: str, captions: bool = False) -> str:
     name = unquote(value).replace("\\", "/").split("/")[-1]
     if not name or len(name) > 240 or any(ord(c) < 32 for c in name):
         raise ValueError("Invalid filename.")
-    if Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
+    if captions and Path(name).suffix.lower() != ".srt":
+        raise ValueError("Choose a UTF-8 SRT subtitle file.")
+    if not captions and Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
         raise ValueError("Choose a supported video or audio file.")
     return name
 
@@ -142,19 +167,32 @@ class Workspace:
             if self.worker is not None and self.worker.is_alive():
                 raise RuntimeError("Another job is running. Wait for it to finish.")
             source = self.sources.get(source_id)
-            if not source:
-                raise ValueError("Import a source first.")
+            if not source or source["path"].suffix.lower() == ".srt":
+                raise ValueError("Import a media source first.")
+            caption_path = None
+            if mode == "burn":
+                caption_id, caption_job_id = data.get("caption_id"), data.get("caption_job_id")
+                if isinstance(caption_id, str):
+                    caption_record = self.sources.get(caption_id)
+                    if caption_record and caption_record["path"].suffix.lower() == ".srt":
+                        caption_path = caption_record["path"]
+                elif isinstance(caption_job_id, str):
+                    caption_job = self.jobs.get(caption_job_id)
+                    if caption_job and caption_job["mode"] == "subtitles" and caption_job["status"] == "done":
+                        caption_path = caption_job["output"]
+                if caption_path is None:
+                    raise ValueError("Import a corrected SRT or reuse generated captions.")
             available = capabilities()
-            if mode in ("reframe", "smart") and not available["ffmpeg"]:
+            if mode in ("reframe", "smart", "burn") and not available["ffmpeg"]:
                 raise ValueError("FFmpeg is required for video processing.")
-            if mode != "reframe" and not available[mode]:
+            if mode != "reframe" and not available.get(mode, False):
                 raise ValueError("The optional " + mode + " dependencies are not installed.")
             job_id = uuid.uuid4().hex
             suffix = ".srt" if mode == "subtitles" else ".mp4"
             output = self.root / (job_id + suffix)
             download = Path(source["name"]).stem + ("-captions" if mode == "subtitles"
-                       else "-smart" if mode == "smart" else "-vertical") + suffix
-            command = build_job(mode, source["path"], output, data.get("settings", {}))
+                       else "-smart" if mode == "smart" else "-captioned" if mode == "burn" else "-vertical") + suffix
+            command = build_job(mode, source["path"], output, data.get("settings", {}), caption_path)
             record = {"id": job_id, "mode": mode, "status": "queued", "name": download,
                       "output": output, "log": self.root / (job_id + ".log")}
             self.jobs[job_id] = record
@@ -322,10 +360,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             length = int(self.headers.get("Content-Length", "-1"))
-            if path == "/api/upload":
-                if not 0 < length <= MAX_UPLOAD:
-                    raise ValueError("Choose a nonempty file no larger than 2 GB.")
-                name = safe_name(self.headers.get("X-Filename", ""))
+            if path in ("/api/upload", "/api/captions"):
+                captions = path == "/api/captions"
+                limit = MAX_CAPTIONS if captions else MAX_UPLOAD
+                if not 0 < length <= limit:
+                    raise ValueError("Choose a nonempty file no larger than " +
+                                     ("5 MB." if captions else "2 GB."))
+                name = safe_name(self.headers.get("X-Filename", ""), captions)
                 data = self.workspace.create_source(name, self.rfile, length)
                 self.respond(201, data)
                 return
