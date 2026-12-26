@@ -4,8 +4,9 @@ A small, open-source command-line toolkit for creators and digital agencies.
 Convert local videos into vertical MP4 files for Reels, Shorts, and TikTok
 using FFmpeg, produce editable SRT subtitles with the optional
 faster-whisper module, or automatically reframe around a detected face with
-OpenCV. All tools process media locally without a paid API. The optional browser-based
-**Metarise Studio** interface brings the three tools into one workspace.
+OpenCV, and render stylized animated SRT captions into MP4. All tools
+process media locally without a paid API. The optional browser-based
+**Metarise Studio** interface brings the four tools into one workspace.
 
 ## Metarise Studio (graphical interface)
 
@@ -32,7 +33,8 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, or **Subtitles** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, or **Animated captions** in the sidebar.
+- For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
 
@@ -57,6 +59,7 @@ port is occupied, use `python3 studio.py --port 8766`.
 - Protects existing output files unless explicitly asked to replace them.
 - Generates UTF-8 SRT captions in the original spoken language with the optional subtitle tool.
 - Dynamically reframes around a dominant face, with optional local face detection and smoothed camera motion.
+- Burns editable SRT cues into the video with pop, fade, or accent-color animation and adjustable placement.
 
 The basic converter uses a deterministic center crop. Use the optional
 smart crop tool below for face-aware camera motion. Preview any output
@@ -201,6 +204,50 @@ can miss profiles, occlusions, dark or very small faces. The spatial tracker
 does not identify people, track speakers by audio, or guarantee identity
 continuity in crowds or across scene cuts. Review the crop before publishing.
 
+## Animated captions
+
+Burn a reviewed, UTF-8 SRT subtitle file directly into your video:
+
+```sh
+python3 burn_captions.py reel.mp4 reel.srt captioned-reel.mp4 --style pop
+```
+
+The renderer uses FFmpeg and FFprobe with the `ass`/libass filter; no extra
+Python package or transcription model is needed when you already have an SRT.
+Install a suitable font locally (such as DejaVu Sans or Noto Sans Arabic);
+font substitutions, line wrapping, and glyph coverage vary by system.
+
+Three presets are available:
+
+- `clean`: white text with a subtle fade.
+- `pop`: heavier outlined white text that scales in at each cue.
+- `accent`: animated white-to-lime color transition.
+
+Choose a different font, size, or placement:
+
+```sh
+python3 burn_captions.py reel.mp4 reel.srt styled.mp4 --style accent --font "Noto Sans Arabic" --size 42 --margin 15 --position bottom
+```
+
+Text size is expressed in thousandths of video height (42 = 4.2%), while
+margin is a percentage of video height. Layout adapts to video aspect
+ratio, including landscape or vertical media. The original video and SRT
+stay unchanged; audio is preserved when available. Only use
+`--overwrite` when you want to replace an existing exported MP4.
+
+These are cue-based animations using the SRT's existing start/end timing,
+not word-by-word karaoke alignment. The renderer preserves Unicode and
+line breaks, neutralizes ASS override-control characters, and strips
+basic SRT styling markup so the chosen preset applies consistently.
+Review long lines, Arabic shaping, and safe-area placement before sharing.
+SRT files are limited to 5 MB.
+
+In Studio, use **Animated captions**, choose the same video that was used
+for transcription, and import its corrected SRT (or reuse the most recent
+generated SRT from this session). Choose style, font, size, position,
+safe margin and export quality. Studio does not automatically identify
+whether the SRT matches the selected video.
+
 ## Development and tests
 
 ```sh
@@ -222,13 +269,17 @@ itself still needs validation on real face footage. Studio tests exercise the
 local HTTP API, authorization, upload validation, job routing and the real
 FFmpeg export/download path. Optional-engine jobs are mocked. The dependency-free
 Node smoke test exercises client-side controls and the three job payloads
-with a DOM adapter, not a rendered browser. A live browser visual and
-playback check is still required.
+with a DOM adapter, not a rendered browser. Animated-caption tests verify
+SRT parsing, Unicode, cue styles, input safety and actual FFmpeg/libass
+pixel changes during an animated cue, with audio preservation. Studio
+routes uploaded and previously generated SRTs into the burn engine; the
+API routing tests mock the subprocess. A live browser visual and playback
+check is still required.
 
 ## Current scope
 
-This is an initial utility, not a full video editor. Burned-in or animated
-subtitles, active-speaker tracking, scene selection, batch processing, and
+This is an initial utility, not a full video editor. Word-level karaoke
+alignment, active-speaker tracking, scene selection, batch processing, and
 custom background styling are not implemented. Contributions that solve a concrete problem, include
 tests, and preserve source footage are welcome.
 
