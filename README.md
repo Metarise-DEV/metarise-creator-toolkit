@@ -2,8 +2,9 @@
 
 A small, open-source command-line toolkit for creators and digital agencies.
 Convert local videos into vertical MP4 files for Reels, Shorts, and TikTok
-using FFmpeg, or produce editable SRT subtitles with the optional
-faster-whisper module. Both tools process media locally without a paid API.
+using FFmpeg, produce editable SRT subtitles with the optional
+faster-whisper module, or automatically reframe around a detected face with
+OpenCV. All tools process media locally without a paid API.
 
 ## What it does
 
@@ -13,9 +14,11 @@ faster-whisper module. Both tools process media locally without a paid API.
 - Supports custom even output dimensions, frame rate, and compression quality.
 - Protects existing output files unless explicitly asked to replace them.
 - Generates UTF-8 SRT captions in the original spoken language with the optional subtitle tool.
+- Dynamically reframes around a dominant face, with optional local face detection and smoothed camera motion.
 
-Center crop is deterministic, not automatic subject tracking. Preview the
-result before publishing, especially if the speaker is off-center.
+The basic converter uses a deterministic center crop. Use the optional
+smart crop tool below for face-aware camera motion. Preview any output
+before publishing.
 
 ## Requirements
 
@@ -32,8 +35,8 @@ brew install ffmpeg
 FFmpeg is also available through common Linux package managers and Windows
 installation methods. See [FFmpeg downloads](https://ffmpeg.org/download.html).
 
-No Python packages are required for video conversion. Automatic subtitles
-require the optional dependencies and a speech model (see below).
+No Python packages are required for basic video conversion. Automatic subtitles
+and smart crop have separate optional dependencies (see below).
 
 ## Quick start
 
@@ -114,6 +117,48 @@ detected, no file is written. Existing SRT files are protected; use
 See [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for model
 options and requirements.
 
+## Face-aware smart crop (optional)
+
+Install the optional OpenCV backend in a virtual environment:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements-smart-crop.txt
+```
+
+If you already created this virtual environment for subtitles, simply activate
+it and install the additional requirements. Run:
+
+```sh
+python3 smart_crop.py input.mp4 smart-reel.mp4
+```
+
+The default output is 1080 × 1920 at 30 fps with the original first audio
+stream, if present. The tool analyzes five frames per second using OpenCV's
+bundled frontal-face cascade, prefers the largest face at first, then follows
+a nearby face. It smooths camera motion and interpolates crop positions on each
+output frame with FFmpeg. If the face disappears, the crop briefly holds its
+last target before gradually returning to center. If no face is found at all,
+it uses an ordinary center crop.
+
+Tune responsiveness and preview a lower-resolution render:
+
+```sh
+python3 smart_crop.py input.mp4 smart-preview.mp4 --width 360 --height 640 --detect-fps 10 --smoothing 0.5 --hold 1.5
+```
+
+`--smoothing` is a time constant in seconds; larger values reduce abrupt
+movement but may lag behind the subject. `--hold` controls how long to wait
+after a missed detection. Higher `--detect-fps` increases analysis work.
+Use `--overwrite` only when you intend to replace an existing MP4.
+Source footage is not modified and is not sent to a remote service.
+
+Best suited to single-person talking-head footage. Frontal-face detection
+can miss profiles, occlusions, dark or very small faces. The spatial tracker
+does not identify people, track speakers by audio, or guarantee identity
+continuity in crowds or across scene cuts. Review the crop before publishing.
+
 ## Development and tests
 
 ```sh
@@ -126,12 +171,16 @@ using FFmpeg and FFprobe. They are skipped when either tool is unavailable.
 Subtitle tests check SRT formatting, Unicode text, file protection, and the
 Whisper adapter using a mocked backend. Actual speech recognition requires
 a separate test with a downloaded model and an authorized speech sample.
+Smart crop tests verify tracking, smoothing, missing-face behavior, PGM
+analysis decoding, and actual FFmpeg crop motion and audio preservation
+using synthetic video and simulated face detections. The OpenCV detector
+itself still needs validation on real face footage.
 
 ## Current scope
 
 This is an initial utility, not a full video editor. Burned-in or animated
-subtitles, speaker tracking, scene selection, batch processing, and custom
-background styling are not implemented. Contributions that solve a concrete problem, include
+subtitles, active-speaker tracking, scene selection, batch processing, and
+custom background styling are not implemented. Contributions that solve a concrete problem, include
 tests, and preserve source footage are welcome.
 
 Please open an issue before making large changes. For bug reports, share
