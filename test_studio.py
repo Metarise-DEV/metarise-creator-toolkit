@@ -32,6 +32,12 @@ class CommandTests(unittest.TestCase):
                             {"language": "ar", "offline": True})
         self.assertIn("--offline", command)
         self.assertEqual(command[command.index("--language") + 1], "ar")
+        command = build_job("burn", Path("in"), Path("out"), {"style": "accent"}, Path("captions.srt"))
+        self.assertEqual(Path(command[2]).name, "burn_captions.py")
+        self.assertEqual(command[3:6], ["in", "captions.srt", "out"])
+        self.assertEqual(command[command.index("--style") + 1], "accent")
+        with self.assertRaises(ValueError):
+            build_job("burn", Path("in"), Path("out"), {})
         with self.assertRaises(ValueError):
             build_job("reframe", Path("in"), Path("out"), {"width": 361})
         with self.assertRaises(ValueError):
@@ -130,6 +136,51 @@ class StudioTests(unittest.TestCase):
                     self.assertEqual(final["status"], "done")
                     self.workspace.worker.join()
                 self.assertEqual(self.fetch("/api/jobs/" + job["id"] + "/output")[1], b"mocked output")
+
+    def test_caption_upload_and_burn_reference(self):
+        source = self.upload(b"placeholder")
+        with self.assertRaises(HTTPError) as failure:
+            self.fetch("/api/captions", b"x", {"X-Filename": "video.mp4"})
+        self.assertEqual(failure.exception.code, 400)
+        status, data, _ = self.fetch("/api/captions", b"1\n00:00:00,000 --> 00:00:01,000\nHello",
+                                     {"X-Filename": "captions.srt"})
+        self.assertEqual(status, 201)
+        caption_id = json.loads(data)["id"]
+        with patch("studio.capabilities", return_value={"ffmpeg": True, "burn": True}):
+            with self.assertRaises(HTTPError) as missing:
+                self.json_request("/api/jobs", {"mode": "burn", "source_id": source["id"]})
+            self.assertEqual(missing.exception.code, 400)
+            def fake_run(command, **kwargs):
+                self.assertEqual(Path(command[4]).suffix, ".srt")
+                Path(command[5]).write_bytes(b"mocked captioned video")
+                return subprocess.CompletedProcess(command, 0)
+            with patch("studio.subprocess.run", side_effect=fake_run):
+                _, job = self.json_request("/api/jobs", {
+                    "mode": "burn", "source_id": source["id"], "caption_id": caption_id,
+                    "settings": {"style": "pop"}
+                })
+                self.assertEqual(self.wait_job(job["id"])["status"], "done")
+                self.workspace.worker.join()
+        self.assertEqual(self.fetch("/api/jobs/" + job["id"] + "/output")[1], b"mocked captioned video")
+
+    def test_burn_reuses_completed_subtitle_job(self):
+        source = self.upload(b"placeholder")
+        def fake_run(command, **kwargs):
+            is_burn = Path(command[2]).name == "burn_captions.py"
+            if is_burn:
+                self.assertEqual(Path(command[4]).suffix, ".srt")
+                self.assertTrue(Path(command[4]).is_file())
+            Path(command[5] if is_burn else command[4]).write_bytes(b"mocked output")
+            return subprocess.CompletedProcess(command, 0)
+        with patch("studio.capabilities", return_value={"ffmpeg": True, "subtitles": True, "burn": True}), \
+                patch("studio.subprocess.run", side_effect=fake_run):
+            _, captions = self.json_request("/api/jobs", {"mode": "subtitles", "source_id": source["id"]})
+            self.assertEqual(self.wait_job(captions["id"])["status"], "done")
+            self.workspace.worker.join()
+            _, burned = self.json_request("/api/jobs", {
+                "mode": "burn", "source_id": source["id"], "caption_job_id": captions["id"]
+            })
+            self.assertEqual(self.wait_job(burned["id"])["status"], "done")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
                          "FFmpeg and FFprobe are required")
