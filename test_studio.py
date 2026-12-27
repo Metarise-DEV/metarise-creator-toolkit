@@ -84,6 +84,17 @@ class CommandTests(unittest.TestCase):
         self.assertIn("--remove-silence", cmd)
         self.assertEqual(cmd[cmd.index("--silence-minimum")+1], "1.0")
 
+    def test_broll_command_routes(self):
+        cmd=build_job("broll",Path("video.mp4"),Path("plan.json"),{"count":3,"seconds":2},Path("source.srt"))
+        self.assertEqual(Path(cmd[2]).name,"broll_generator.py")
+        self.assertEqual(cmd[3],"analyze")
+        self.assertEqual(cmd[cmd.index("--transcript")+1],"source.srt")
+        with self.assertRaises(ValueError):
+            build_job("broll",Path("video.mp4"),Path("plan.json"),{"count":100})
+        self.assertEqual(safe_name("book.webp",broll=True),"book.webp")
+        with self.assertRaises(ValueError):
+            safe_name("private.pdf",broll=True)
+
     def test_filename_handling(self):
         self.assertEqual(safe_name("folder%2Fvideo%20test.mp4"), "video test.mp4")
         with self.assertRaises(ValueError):
@@ -250,6 +261,38 @@ class StudioTests(unittest.TestCase):
         partial, fragment, _ = self.fetch(url, headers={"Range": "bytes=0-31"})
         self.assertEqual(partial, 206)
         self.assertEqual(fragment, content[:32])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_real_broll_review_workflow(self):
+        from test_broll_generator import make_source,make_image
+        video,image=self.root/"long-source.mp4",self.root/"book.png"
+        make_source(video)
+        make_image(image)
+        source=self.upload(video.read_bytes())
+        _, data, _ = self.fetch("/api/captions",b"1\n00:00:01,000 --> 00:00:04,000\nRead a book to learn.",
+                                {"X-Filename":"captions.srt"})
+        caption_id=json.loads(data)["id"]
+        _, asset, _=self.fetch("/api/broll-media",image.read_bytes(),{"X-Filename":"book.png"})
+        asset_id=json.loads(asset)["id"]
+        _, job=self.json_request("/api/jobs",{"mode":"broll","source_id":source["id"],
+                                "caption_id":caption_id,"settings":{"count":3}})
+        result=self.wait_job(job["id"])
+        self.assertEqual(result["status"],"done",result.get("log"))
+        self.workspace.worker.join()
+        _, data, _=self.fetch("/api/jobs/"+job["id"]+"/output")
+        self.assertEqual(json.loads(data)["candidates"][0]["theme"],"Learning")
+        payload={"mode":"broll_export","source_id":source["id"],"plan_job_id":job["id"],
+                 "selection":[{"id":1,"asset_id":source["id"]}]}
+        with self.assertRaises(HTTPError) as denied:
+            self.json_request("/api/jobs",payload)
+        self.assertEqual(denied.exception.code,400)
+        payload["selection"]=[{"id":1,"asset_id":asset_id}]
+        _, job=self.json_request("/api/jobs",payload)
+        output=self.wait_job(job["id"])
+        self.assertEqual(output["status"],"done",output.get("log"))
+        _, mp4, headers=self.fetch("/api/jobs/"+job["id"]+"/output")
+        self.assertEqual(headers["Content-Type"],"video/mp4")
+        self.assertEqual(mp4[4:8],b"ftyp")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_real_pause_review_workflow(self):
