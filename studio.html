@@ -26,6 +26,7 @@ main{min-width:0}.topbar{padding:19px 32px;border-bottom:1px solid var(--line);d
     <button data-mode="subtitles" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h4m3 0h3M7 15h10"/></svg>Subtitles</button>
     <button data-mode="burn" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8h12M10 8v12m-4 0h8M19 2v6m-3-3h6M4 8v3m12-3v3"/></svg>Animated captions</button>
     <button data-mode="clips" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m8 10 4 2-4 2zm7-6v16M3 8h3m12 0h3M3 16h3m12 0h3"/></svg>AI Clip Generator</button>
+    <button data-mode="silence" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 12h3l2-6 4 12 4-12 2 6h3M5 20h14"/></svg>Silence &amp; fillers</button>
     <button data-mode="production" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m13 2-8 11h6l-1 9 9-13h-6z"/></svg>One-Click Production</button>
   </nav>
   <div class="sidebar-bottom">
@@ -82,9 +83,19 @@ main{min-width:0}.topbar{padding:19px 32px;border-bottom:1px solid var(--line);d
             <div class="range-line"><label for="captionMargin">Safe-area margin</label><output id="captionMarginValue">15%</output></div><input class="range" id="captionMargin" type="range" min="0" max="35" value="15">
             <p class="hint">Animation follows subtitle cues, not individual speech words. Install a font with Arabic support for Arabic/Darija captions.</p>
           </div>
+          <div class="group" id="silenceGroup" hidden>
+            <label for="quietThreshold">Quiet audio threshold</label><select id="quietThreshold"><option value="-45">Very quiet · -45 dB</option><option value="-35" selected>Balanced · -35 dB</option><option value="-25">More sensitive · -25 dB</option></select>
+            <div class="row-fields"><div class="field"><label for="quietMinimum">Min pause (s)</label><input id="quietMinimum" type="number" min=".3" max="5" step=".1" value=".8"></div><div class="field"><label for="quietPadding">Keep at each edge (s)</label><input id="quietPadding" type="number" min=".05" max=".75" step=".05" value=".2"></div></div>
+            <label class="checkbox" id="silenceSrtToggle"><input type="checkbox" id="silenceSrt">Use matching SRT to protect speech and suggest isolated fillers</label>
+            <div id="silenceSrtOptions" hidden><button class="secondary" id="silenceCaptionBrowse">Choose SRT file</button><button class="text-button" id="silenceUseLast" hidden>Use last generated SRT</button><p class="hint" id="silenceCaptionName">Choose an SRT matching the video.</p></div>
+            <p class="hint">Quietness is not a speech detector. Review cuts, especially with music or low-volume speech. Fillers are never selected by default.</p>
+            <div id="silenceQualityField"><label for="silenceQuality">Quality</label><select id="silenceQuality"><option value="18">High</option><option value="20" selected>Balanced</option><option value="24">Smaller file</option></select></div>
+          </div>
           <div class="group" id="productionGroup" hidden>
             <label for="productionFraming">Automatic framing</label><select id="productionFraming"><option value="auto">Auto · smart if available, otherwise center</option><option value="smart">Smart · follow dominant face</option><option value="crop">Center crop</option><option value="pad">Keep full image</option></select>
             <p class="hint" id="productionFramingHint">Automatic mode uses local OpenCV when installed and center crop otherwise.</p>
+            <label class="checkbox"><input type="checkbox" id="productionRemoveSilence">Shorten quiet gaps (protect transcript cues)</label>
+            <p class="hint">Optional: quiet gaps only; caption timing is adjusted. Spoken fillers need manual review.</p>
             <p class="hint">The full workflow ranks clips, reframes, retimes subtitles and burns the chosen animation into each MP4. It exports drafts, not social posts.</p>
           </div>
           <div class="group" id="clipsGroup" hidden>
@@ -98,6 +109,11 @@ main{min-width:0}.topbar{padding:19px 32px;border-bottom:1px solid var(--line);d
         <div class="action-area"><p class="field-error" id="error" role="alert" hidden></p><button class="primary" id="run" disabled><svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg><span id="runLabel">Convert video</span></button><p class="hint">Your original file stays unchanged.</p></div>
       </section>
     </div>
+    <section class="panel activity" id="silencePanel" hidden>
+      <div class="panel-head"><h2>Review proposed cuts</h2><span class="mini" id="silenceSummary"></span></div>
+      <div class="clip-rows" id="silenceRows"></div>
+      <div class="clip-footer"><p class="hint">Preview before the cut and uncheck anything you want to keep. Standalone output is MP4; regenerate any existing subtitles after editing.</p><button class="primary" id="exportSilence" disabled>Remove selected intervals</button></div>
+    </section>
     <section class="panel activity" id="clipPanel" hidden>
       <div class="panel-head"><h2>Review suggested clips</h2><span class="mini" id="clipSummary"></span></div>
       <div class="clip-rows" id="clipRows"></div>
@@ -123,9 +139,10 @@ const modes={
  subtitles:{name:"Automatic subtitles",description:"Transcribe speech into an editable, time-coded subtitle file.",format:"SRT · UTF-8",button:"Generate subtitles"},
  burn:{name:"Animated captions",description:"Render edited subtitles into your video with professional motion and styling.",format:"MP4 · H.264 / AAC",button:"Render captions"},
  clips:{name:"AI Clip Generator",description:"Find complete, short passages in a long video, review boundaries, and export your selection.",format:"ZIP · MP4 + SRT",button:"Find clips"},
+ silence:{name:"Silence & fillers",description:"Find quiet gaps and isolated filler cues, review suggestions and tighten your video without changing its framing.",format:"MP4 · H.264 / AAC",button:"Find pauses"},
  production:{name:"One-Click Production",description:"Turn a long video into a batch of captioned, vertical draft Reels with one export.",format:"ZIP · Captioned MP4 + SRT",button:"Produce Reels"}
 };
-let mode="reframe",framing="crop",capabilities=null,source=null,fileURL=null,job=null,busy=false,tab="source",pollTimer=null,captionRef=null,lastSubtitle=null,clipPlan=null,clipPlanId=null,clipRows=[];
+let mode="reframe",framing="crop",capabilities=null,source=null,fileURL=null,job=null,busy=false,tab="source",pollTimer=null,captionRef=null,lastSubtitle=null,clipPlan=null,clipPlanId=null,clipRows=[],silencePlan=null,silencePlanId=null,silenceRows=[];
 function bytes(n){return n>=1073741824?(n/1073741824).toFixed(2)+" GB":n>=1048576?(n/1048576).toFixed(1)+" MB":(n/1024).toFixed(1)+" KB"}
 function setError(message=""){$("error").textContent=message;$("error").hidden=!message}
 function readError(data){return data&&data.error?data.error:"The request could not be completed."}
@@ -133,9 +150,11 @@ async function request(path,options={}){
  const response=await fetch(path,{...options,headers:{"X-Studio-Token":token,...(options.headers||{})}});
  const data=await response.json();if(!response.ok)throw new Error(readError(data));return data
 }
-function ready(){return capabilities&&(mode==="subtitles"?capabilities.subtitles:mode==="smart"?capabilities.ffmpeg&&capabilities.smart:mode==="burn"?capabilities.burn:mode==="clips"?capabilities.clips&&($("clipSourceType").value!=="auto"||capabilities.subtitles):mode==="production"?capabilities.production&&($("clipSourceType").value!=="auto"||capabilities.subtitles)&&($("productionFraming").value!=="smart"||capabilities.smart):capabilities.ffmpeg)}
+function ready(){return capabilities&&(mode==="subtitles"?capabilities.subtitles:mode==="smart"?capabilities.ffmpeg&&capabilities.smart:mode==="burn"?capabilities.burn:mode==="clips"?capabilities.clips&&($("clipSourceType").value!=="auto"||capabilities.subtitles):mode==="silence"?capabilities.silence:mode==="production"?capabilities.production&&($("clipSourceType").value!=="auto"||capabilities.subtitles)&&($("productionFraming").value!=="smart"||capabilities.smart):capabilities.ffmpeg)}
 function updateControls(){
- $("run").disabled=busy||!source||!ready()||(mode==="burn"&&!captionRef)||((mode==="clips"||mode==="production")&&$("clipSourceType").value==="srt"&&!captionRef);
+ $("run").disabled=busy||!source||!ready()||(mode==="burn"&&!captionRef)||((mode==="clips"||mode==="production")&&$("clipSourceType").value==="srt"&&!captionRef)||(mode==="silence"&&$("silenceSrt").checked&&!captionRef);
+ $("exportSilence").disabled=busy||!silencePlan||!silenceRows.some(row=>row.check.checked);
+ $("silenceCaptionBrowse").disabled=busy;$("silenceUseLast").disabled=busy;
  $("exportClips").disabled=busy||!clipPlan||!clipRows.some(row=>row.check.checked);
  $("clipCaptionBrowse").disabled=busy;$("clipUseLast").disabled=busy;
  $("captionBrowse").disabled=busy;$("useLastCaption").disabled=busy;
@@ -149,6 +168,7 @@ function updateDependencies(){
  else if(mode!=="subtitles"&&!capabilities.ffmpeg)note="Install FFmpeg first (macOS: brew install ffmpeg). Restart Studio after installation.";
  else if(mode==="smart"&&!capabilities.smart)note="Smart crop needs OpenCV. Install with:\npython3 -m pip install -r requirements-smart-crop.txt\nThen restart Studio.";
  else if(mode==="burn"&&!capabilities.burn)note="Caption rendering requires FFmpeg with the libass filter and FFprobe.";
+ else if(mode==="silence"&&!capabilities.silence)note="Pause analysis requires FFmpeg and FFprobe.";
  else if(mode==="clips"&&!capabilities.clips)note="Clip generation requires FFmpeg and FFprobe.";
  else if(mode==="production"&&!capabilities.production)note="Production requires FFmpeg with libass and FFprobe.";
  else if(mode==="production"&&$("productionFraming").value==="smart"&&!capabilities.smart)note="Smart framing requires OpenCV: python3 -m pip install -r requirements-smart-crop.txt. Choose Auto, Center crop or Keep full image to continue without it.";
@@ -161,9 +181,13 @@ function selectMode(next){
  if(busy)return;mode=next;setError();$("title").textContent=modes[mode].name;$("crumb").textContent=modes[mode].name;
  $("description").textContent=modes[mode].description;$("formatTag").textContent=modes[mode].format;
  $("modeLabel").textContent=mode==="subtitles"?"Captions":mode==="production"?"Workflow":"Video";
- $("framingGroup").hidden=mode!=="reframe"&&mode!=="clips";$("resolutionGroup").hidden=mode==="subtitles"||mode==="burn";
+ $("framingGroup").hidden=mode!=="reframe"&&mode!=="clips";$("resolutionGroup").hidden=mode==="subtitles"||mode==="burn"||mode==="silence";
  $("smartGroup").hidden=mode!=="smart"&&!(mode==="production"&&($("productionFraming").value==="auto"||$("productionFraming").value==="smart")&&capabilities&&capabilities.smart);
  $("subtitleGroup").hidden=mode!=="subtitles"&&!((mode==="clips"||mode==="production")&&$("clipSourceType").value==="auto");$("burnGroup").hidden=mode!=="burn"&&mode!=="production";$("burnCaptionFileGroup").hidden=mode!=="burn";$("burnQualityField").hidden=mode==="production";$("clipsGroup").hidden=mode!=="clips"&&mode!=="production";$("productionGroup").hidden=mode!=="production";$("clipSrtOptions").hidden=$("clipSourceType").value!=="srt";$("clipPanel").hidden=mode!=="clips"||!clipPlan;$("useLastCaption").hidden=!lastSubtitle;$("clipUseLast").hidden=!lastSubtitle;
+ $("silenceGroup").hidden=mode!=="silence"&&!(mode==="production"&&$("productionRemoveSilence").checked);
+ $("silenceSrtToggle").hidden=mode!=="silence";$("silenceSrtOptions").hidden=mode!=="silence"||!$("silenceSrt").checked;
+ $("silenceQualityField").hidden=mode!=="silence";$("silenceUseLast").hidden=!lastSubtitle;
+ $("silencePanel").hidden=mode!=="silence"||!silencePlan;
  document.querySelectorAll("[data-mode]").forEach(el=>{const on=el.dataset.mode===mode;el.classList.toggle("selected",on);el.setAttribute("aria-pressed",on)});
  updateDependencies()
 }
@@ -202,6 +226,9 @@ function upload(file){
    if(!success){source=oldSource;$("fileName").textContent=source?source.name:"No source selected";$("fileDetails").textContent=source?bytes(source.size):"Choose a file to start";setError(data&&data.error||"Import failed.");return}
    if(fileURL)URL.revokeObjectURL(fileURL);
    clipPlan=null;clipPlanId=null;clipRows=[];$("clipPanel").hidden=true;
+   silencePlan=null;silencePlanId=null;silenceRows=[];$("silencePanel").hidden=true;
+   captionRef=null;lastSubtitle=null;$("captionName").textContent="Import a corrected SRT matching the video.";$("clipCaptionName").textContent="Choose a transcript that matches this video.";$("silenceCaptionName").textContent="Choose an SRT matching the video.";
+   $("useLastCaption").hidden=true;$("clipUseLast").hidden=true;$("silenceUseLast").hidden=true;
    source={...data,audio:/\.(mp3|wav|m4a|aac|flac|ogg|aiff)$/i.test(file.name)};fileURL=URL.createObjectURL(file);
    $("fileName").textContent=source.name;$("fileDetails").textContent=bytes(source.size);$("replace").hidden=false;showTab("source");updateControls()
  }
@@ -214,12 +241,14 @@ async function uploadCaption(file){
  setBusy(true);
  try{
    const data=await request("/api/captions",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Filename":encodeURIComponent(file.name)},body:file});
-   captionRef={caption_id:data.id};$("captionName").textContent=data.name;$("clipCaptionName").textContent=data.name;
+   captionRef={caption_id:data.id};$("captionName").textContent=data.name;$("clipCaptionName").textContent=data.name;$("silenceCaptionName").textContent=data.name;
  }catch(e){setError(e.message)}finally{setBusy(false)}
 }
+function quietSettings(){return {threshold:Number($("quietThreshold").value),minimum:Number($("quietMinimum").value),padding:Number($("quietPadding").value)}}
 function settings(){
  const [width,height]=$("resolution").value.split(",").map(Number);
- if(mode==="production")return{...exportSettings(),framing:$("productionFraming").value,minimum:Number($("clipMinimum").value),maximum:Number($("clipMaximum").value),count:Number($("clipCount").value),language:$("language").value,model:$("model").value,offline:$("offline").checked,detect_fps:Number($("detection").value),smoothing:Number($("smoothing").value),hold:Number($("hold").value),style:$("captionStyle").value,font:$("captionFont").value,position:$("captionPosition").value,size:Number($("captionSize").value),margin:Number($("captionMargin").value)};
+ if(mode==="production")return{...exportSettings(),remove_silence:$("productionRemoveSilence").checked,silence_threshold:quietSettings().threshold,silence_minimum:quietSettings().minimum,silence_padding:quietSettings().padding,framing:$("productionFraming").value,minimum:Number($("clipMinimum").value),maximum:Number($("clipMaximum").value),count:Number($("clipCount").value),language:$("language").value,model:$("model").value,offline:$("offline").checked,detect_fps:Number($("detection").value),smoothing:Number($("smoothing").value),hold:Number($("hold").value),style:$("captionStyle").value,font:$("captionFont").value,position:$("captionPosition").value,size:Number($("captionSize").value),margin:Number($("captionMargin").value)};
+ if(mode==="silence")return quietSettings();
  if(mode==="clips")return{minimum:Number($("clipMinimum").value),maximum:Number($("clipMaximum").value),count:Number($("clipCount").value),language:$("language").value,model:$("model").value,offline:$("offline").checked};
  if(mode==="burn")return{style:$("captionStyle").value,font:$("captionFont").value,position:$("captionPosition").value,size:Number($("captionSize").value),margin:Number($("captionMargin").value),crf:Number($("burnQuality").value)};
  if(mode==="subtitles")return{language:$("language").value,model:$("model").value,offline:$("offline").checked};
@@ -264,6 +293,40 @@ async function loadClipPlan(data){
  }catch(e){setError(e.message);setActivity("Failed","Could not load clip plan",e.message)}
  finally{setBusy(false)}
 }
+function renderSilencePlan(plan){
+ silenceRows=[];$("silenceRows").replaceChildren();
+ for(const cut of plan.cuts){
+   const row=node("div","clip-row"),check=node("input");check.type="checkbox";check.checked=cut.kind==="silence";check.setAttribute("aria-label","Remove interval "+cut.id);
+   const copy=node("div","clip-copy"),duration=((cut.end_ms-cut.start_ms)/1000).toFixed(2);
+   copy.append(node("strong","", (cut.kind==="filler"?"Review filler":"Quiet pause")+" · "+duration+"s"),node("p","", cut.label),node("small","",(cut.start_ms/1000).toFixed(2)+" – "+(cut.end_ms/1000).toFixed(2)+"s"));
+   const times=node("div","clip-time"),preview=node("button","secondary","Preview before");preview.addEventListener("click",()=>previewAt(Math.max(0,cut.start_ms/1000-.6)));times.append(preview);
+   check.addEventListener("change",updateSilenceSummary);row.append(check,copy,times);$("silenceRows").append(row);silenceRows.push({check,cut});
+ }
+ $("silencePanel").hidden=mode!=="silence";updateSilenceSummary()
+}
+function updateSilenceSummary(){
+ const chosen=silenceRows.filter(row=>row.check.checked);
+ const saved=chosen.reduce((sum,row)=>sum+row.cut.end_ms-row.cut.start_ms,0)/1000;
+ $("silenceSummary").textContent=silenceRows.length?(chosen.length+" selected · "+saved.toFixed(2)+"s shorter"+(silencePlan.truncated?" · first 120 suggestions":"")):"No removable quiet pauses found";
+ updateControls()
+}
+async function loadSilencePlan(data){
+ try{
+   const response=await fetch(outputURL(true));if(!response.ok)throw Error("Could not read pause plan.");
+   const plan=await response.json();
+   if(!Array.isArray(plan.cuts)||!Number.isFinite(plan.duration_ms))throw Error("Invalid pause analysis.");
+   silencePlan=plan;silencePlanId=data.id;renderSilencePlan(plan);setActivity("Completed",data.name,plan.cuts.length?"Review intervals before removing them.":"No cuts suggested; original remains unchanged.")
+ }catch(e){setError(e.message);setActivity("Failed","Could not load pause plan",e.message)}
+ finally{setBusy(false)}
+}
+async function exportSelectedSilence(){
+ if(busy||!source||!silencePlan)return;setError();
+ const selection=silenceRows.filter(row=>row.check.checked).map(row=>row.cut.id);
+ if(!selection.length)return;
+ setBusy(true);$("download").hidden=true;$("outputTab").disabled=true;setActivity("Processing","Removing reviewed intervals","Rendering synchronized video and audio…");
+ try{await updateJob(await request("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_id:source.id,mode:"silence_export",plan_job_id:silencePlanId,selection,settings:{crf:Number($("silenceQuality").value)}})}))}
+ catch(e){setBusy(false);setError(e.message);setActivity("Failed","Export could not start",e.message)}
+}
 async function exportSelectedClips(){
  if(busy||!source||!clipPlan)return;setError();
  const chosen=clipRows.filter(row=>row.check.checked);
@@ -287,8 +350,9 @@ async function updateJob(data){
  if(done){
  $("download").href=outputURL(false);$("download").download=data.name;$("download").hidden=false;
  if(data.mode==="clips"){$("outputTab").disabled=true;await loadClipPlan(data);return}
+ if(data.mode==="silence"){$("outputTab").disabled=true;await loadSilencePlan(data);return}
  setBusy(false);
- if(data.mode==="subtitles"){lastSubtitle={caption_job_id:data.id,name:data.name};$("useLastCaption").hidden=false;$("clipUseLast").hidden=false;}
+ if(data.mode==="subtitles"){lastSubtitle={caption_job_id:data.id,name:data.name};$("useLastCaption").hidden=false;$("clipUseLast").hidden=false;$("silenceUseLast").hidden=false;}
  setActivity("Completed",data.name,"Export completed. Save your output to keep it.");
  $("outputTab").disabled=data.mode==="clip_export"||data.mode==="production";if(data.mode!=="clip_export"&&data.mode!=="production")showTab("output")
  }
@@ -299,9 +363,10 @@ function schedulePoll(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{t
 async function run(){
  if(busy||!source||!ready())return;setError();
  if(mode!=="subtitles"&&source.audio){setError("This tool requires a video source. Use Subtitles for audio files.");return}
+ if(mode==="silence"){silencePlan=null;silencePlanId=null;silenceRows=[];$("silencePanel").hidden=true}
  if(mode==="clips"){clipPlan=null;clipPlanId=null;clipRows=[];$("clipPanel").hidden=true}
- setBusy(true);$("download").hidden=true;$("outputTab").disabled=true;$("logs").hidden=true;$("toggleLogs").hidden=true;showTab("source");setActivity("Processing","Starting "+(mode==="clips"?"analysis":"export"),"Preparing your file…");
- try{await updateJob(await request("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_id:source.id,mode,settings:settings(),...((mode==="burn"||((mode==="clips"||mode==="production")&&$("clipSourceType").value==="srt"))?captionRef:{})})}))}
+ setBusy(true);$("download").hidden=true;$("outputTab").disabled=true;$("logs").hidden=true;$("toggleLogs").hidden=true;showTab("source");setActivity("Processing","Starting "+((mode==="clips"||mode==="silence")?"analysis":"export"),"Preparing your file…");
+ try{await updateJob(await request("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source_id:source.id,mode,settings:settings(),...((mode==="burn"||(mode==="silence"&&$("silenceSrt").checked)||((mode==="clips"||mode==="production")&&$("clipSourceType").value==="srt"))?captionRef:{})})}))}
  catch(e){setBusy(false);setError(e.message);setActivity("Failed","Export could not start",e.message)}
 }
 document.querySelectorAll("[data-mode]").forEach(el=>el.addEventListener("click",()=>selectMode(el.dataset.mode)));
@@ -315,12 +380,17 @@ $("smoothing").addEventListener("input",()=>{$("smoothValue").textContent=Number
 $("hold").addEventListener("input",()=>{$("holdValue").textContent=Number($("hold").value).toFixed(2)+"s"});
 $("captionBrowse").addEventListener("click",()=>$("captionInput").click());
 $("captionInput").addEventListener("change",()=>{uploadCaption($("captionInput").files[0]);$("captionInput").value=""});
-function reuseLastCaption(){if(lastSubtitle){captionRef={caption_job_id:lastSubtitle.caption_job_id};$("captionName").textContent=lastSubtitle.name;$("clipCaptionName").textContent=lastSubtitle.name;setError();updateControls()}}
+function reuseLastCaption(){if(lastSubtitle){captionRef={caption_job_id:lastSubtitle.caption_job_id};$("captionName").textContent=lastSubtitle.name;$("clipCaptionName").textContent=lastSubtitle.name;$("silenceCaptionName").textContent=lastSubtitle.name;setError();updateControls()}}
 $("useLastCaption").addEventListener("click",reuseLastCaption);$("clipUseLast").addEventListener("click",reuseLastCaption);
 $("clipCaptionBrowse").addEventListener("click",()=>$("captionInput").click());
 $("clipSourceType").addEventListener("change",()=>selectMode(mode));
 $("productionFraming").addEventListener("change",()=>selectMode("production"));
 $("exportClips").addEventListener("click",exportSelectedClips);
+$("exportSilence").addEventListener("click",exportSelectedSilence);
+$("silenceCaptionBrowse").addEventListener("click",()=>$("captionInput").click());
+$("silenceUseLast").addEventListener("click",reuseLastCaption);
+$("silenceSrt").addEventListener("change",()=>selectMode(mode));
+$("productionRemoveSilence").addEventListener("change",()=>selectMode("production"));
 $("captionSize").addEventListener("input",()=>{$("captionSizeValue").textContent=(Number($("captionSize").value)/10).toFixed(1)+"%"});
 $("captionMargin").addEventListener("input",()=>{$("captionMarginValue").textContent=$("captionMargin").value+"%"});
 $("run").addEventListener("click",run);$("toggleLogs").addEventListener("click",()=>{$("logs").hidden=!$("logs").hidden;$("toggleLogs").textContent=$("logs").hidden?"Show details":"Hide details"});
