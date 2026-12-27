@@ -4,9 +4,10 @@ A small, open-source command-line toolkit for creators and digital agencies.
 Convert local videos into vertical MP4 files for Reels, Shorts, and TikTok
 using FFmpeg, produce editable SRT subtitles with the optional
 faster-whisper module, or automatically reframe around a detected face with
-OpenCV, and render stylized animated SRT captions into MP4. All tools
-process media locally without a paid API. The optional browser-based
-**Metarise Studio** interface brings the four tools into one workspace.
+OpenCV, render stylized animated SRT captions into MP4, and propose short
+clips from long-form videos. All tools process media locally without a paid
+API. The optional browser-based **Metarise Studio** interface brings the
+five tools into one workspace.
 
 ## Metarise Studio (graphical interface)
 
@@ -33,8 +34,9 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, **Subtitles**, or **Animated captions** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, or **AI Clip Generator** in the sidebar.
 - For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
+- For AI Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
 
@@ -60,6 +62,7 @@ port is occupied, use `python3 studio.py --port 8766`.
 - Generates UTF-8 SRT captions in the original spoken language with the optional subtitle tool.
 - Dynamically reframes around a dominant face, with optional local face detection and smoothed camera motion.
 - Burns editable SRT cues into the video with pop, fade, or accent-color animation and adjustable placement.
+- Analyzes timed transcripts, proposes non-overlapping excerpts and exports reviewed short videos with retimed SRTs.
 
 The basic converter uses a deterministic center crop. Use the optional
 smart crop tool below for face-aware camera motion. Preview any output
@@ -248,6 +251,67 @@ generated SRT from this session). Choose style, font, size, position,
 safe margin and export quality. Studio does not automatically identify
 whether the SRT matches the selected video.
 
+## AI Clip Generator
+
+Turn a local long-form video (such as your own YouTube recording) into a
+collection of short-form excerpts. The generator uses a timed transcript
+and a transparent editorial ranking heuristic; it does not download online
+videos or predict which clips will go viral.
+
+### Graphical workflow
+
+1. Import the original video in Metarise Studio and choose **AI Clip Generator**.
+2. Import a matching UTF-8 SRT, reuse the last locally generated SRT, or choose
+   automatic multilingual transcription with faster-whisper.
+3. Set the minimum and maximum clip duration (20–60 seconds by default),
+   number of suggestions (up to 10), and desired export dimensions and framing.
+4. Select **Find clips**. Review the transcript excerpts and reasons for each
+   proposal. Edit the start/end times or preview each start in the source video.
+5. Select the clips you want and export a ZIP containing the MP4s, separate
+   retimed SRTs (when cues intersect each clip), and a manifest of original
+   timing. All reviewed ranges are expressed in seconds in the interface.
+
+The ranking considers clear cue boundaries, speech coverage, speech rate,
+opening questions and explanation/contrast indicators in English, French
+and Arabic/Darija. It favors non-overlapping passages. A high signal score
+is a heuristic, not a quality guarantee; human review is important.
+The original source remains unchanged. Clip exports use center crop or
+padding; face-aware tracking and subtitle burning are separate modules.
+
+### Command-line workflow
+
+Use a reviewed SRT without installing any AI package:
+
+```sh
+python3 clip_generator.py analyze long-video.mp4 plan.json --transcript long-video.srt --minimum 20 --maximum 60 --count 5
+```
+
+Omit `--transcript` to use optional local faster-whisper transcription; model
+downloads, language options and offline mode work as with the subtitle tool.
+For an existing SRT, ranking is rule-based and does not require a language
+model, a paid API or a network call.
+
+Review `plan.json` and prepare a `selection.json` file containing the desired
+ranges, expressed in integer milliseconds (e.g. the following structure):
+
+```json
+[
+  {"start_ms": 12000, "end_ms": 42000},
+  {"start_ms": 68000, "end_ms": 98000}
+]
+```
+
+Then render the selected clips (up to 10, each 1–180 seconds):
+
+```sh
+python3 clip_generator.py export long-video.mp4 plan.json selection.json clips.zip --width 1080 --height 1920 --framing crop
+```
+
+Use only a plan corresponding to the same original video. Studio enforces
+the source association; the CLI checks the plan/source duration, not a
+cryptographic content fingerprint. Output ZIPs are staged before publication.
+Use the generated SRTs with Animated captions for burned-in text later.
+
 ## Development and tests
 
 ```sh
@@ -268,18 +332,22 @@ using synthetic video and simulated face detections. The OpenCV detector
 itself still needs validation on real face footage. Studio tests exercise the
 local HTTP API, authorization, upload validation, job routing and the real
 FFmpeg export/download path. Optional-engine jobs are mocked. The dependency-free
-Node smoke test exercises client-side controls and the three job payloads
+Node smoke test exercises client-side controls and job payloads
 with a DOM adapter, not a rendered browser. Animated-caption tests verify
 SRT parsing, Unicode, cue styles, input safety and actual FFmpeg/libass
 pixel changes during an animated cue, with audio preservation. Studio
 routes uploaded and previously generated SRTs into the burn engine; the
-API routing tests mock the subprocess. A live browser visual and playback
-check is still required.
+API routing tests mock the subprocess. Clip-generator tests verify ranking,
+non-overlap, duration bounds, actual MP4/SRT ZIP creation, and the end-to-end
+Studio HTTP analysis/export workflow with a synthetic source and SRT. The
+DOM-adapter test verifies edited clip ranges are sent to the exporter. Real
+speech transcription, editorial selection on real long-form footage, and
+visual browser checks still require testing.
 
 ## Current scope
 
 This is an initial utility, not a full video editor. Word-level karaoke
-alignment, active-speaker tracking, scene selection, batch processing, and
+alignment, active-speaker tracking, visual scene-change analysis, and
 custom background styling are not implemented. Contributions that solve a concrete problem, include
 tests, and preserve source footage are welcome.
 
