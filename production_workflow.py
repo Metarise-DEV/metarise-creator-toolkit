@@ -14,7 +14,8 @@ import zipfile
 import burn_captions
 import clip_generator
 import smart_crop
-from burn_captions import Cue, FONTS, STYLES
+import silence_removal
+from burn_captions import Cue, FONTS, STYLES, parse_srt
 from clip_generator import (MAX_CLIPS, bounded, clip_command, publish, read_json,
                             retimed_srt, validate_target)
 from toolkit import even_dimension, frame_rate, quality
@@ -78,6 +79,23 @@ def render_clip(ffmpeg: str, source: Path, root: Path, cue: dict,
                                       crf=16, framing=framing)
         subprocess.run(clip_command(ffmpeg, source, vertical, start, end, settings), check=True)
 
+    cuts = []
+    if args.remove_silence:
+        # This optional pass only removes quiet gaps outside subtitle cues.
+        # Never automatically remove spoken filler phrases from editorial drafts.
+        local_cues = parse_srt(text)
+        duration = clip_generator.probe_duration(shutil.which("ffprobe"), vertical)
+        quiet = silence_removal.detect_silences(ffmpeg, vertical, duration,
+                                               args.silence_threshold, args.silence_minimum)
+        cuts, _ = silence_removal.propose_cuts(quiet, duration, args.silence_padding, local_cues)
+        if cuts:
+            clean = root / (name + "-clean.mp4")
+            silence_removal.render(ffmpeg, vertical, clean, cuts, duration, 16)
+            clean.replace(vertical)
+            remapped = silence_removal.retime_cues(local_cues, cuts, duration)
+            srt.write_text(retimed_srt(remapped, 0, duration), encoding="utf-8", newline="\n")
+            print(f"[{index}] Removed {sum(c['end_ms']-c['start_ms'] for c in cuts)/1000:.2f}s of quiet gaps", flush=True)
+
     print(f"[{index}] Rendering animated captions ({args.style})", flush=True)
     try:
         result = burn_captions.main([str(vertical), str(srt), str(final), "--style", args.style,
@@ -88,7 +106,8 @@ def render_clip(ffmpeg: str, source: Path, root: Path, cue: dict,
     finally:
         vertical.unlink(missing_ok=True)
     manifest = {"file": final.name, "captions": srt.name, "start_ms": start, "end_ms": end,
-                "score": cue["score"], "reasons": cue["reasons"], "excerpt": cue["excerpt"]}
+                "score": cue["score"], "reasons": cue["reasons"], "excerpt": cue["excerpt"],
+                "removed_ranges": cuts, "removed_ms": sum(c["end_ms"]-c["start_ms"] for c in cuts)}
     return final, srt, manifest
 
 
@@ -140,7 +159,7 @@ def produce(args) -> int:
                 "ranking": plan["ranking"], "requested_framing": args.framing,
                 "effective_framing": framing, "caption_style": args.style,
                 "width": args.width, "height": args.height, "fps": args.fps,
-                "drafts_require_review": True, "clips": manifest
+                "drafts_require_review": True, "silence_removal": args.remove_silence, "clips": manifest
             }, ensure_ascii=False, indent=2) + "\n")
         print("[3/3] Publishing completed archive", flush=True)
         publish(staged, target, args.overwrite)
@@ -172,6 +191,10 @@ def parse_args(argv=None):
     parser.add_argument("--size", type=bounded(20, 80), default=42)
     parser.add_argument("--margin", type=bounded(0, 35), default=15)
     parser.add_argument("--position", choices=("bottom", "center", "top"), default="bottom")
+    parser.add_argument("--remove-silence", action="store_true", help="Remove only quiet gaps outside transcript cues")
+    parser.add_argument("--silence-threshold", type=silence_removal.bounded_float(-60,-15), default=-35)
+    parser.add_argument("--silence-minimum", type=silence_removal.bounded_float(.3,5), default=.8)
+    parser.add_argument("--silence-padding", type=silence_removal.bounded_float(.05,.75), default=.2)
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args(argv)
 
