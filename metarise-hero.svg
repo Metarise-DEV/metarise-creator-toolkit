@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="438" viewBox="0 0 1280 438" role="img" aria-labelledby="title desc">
+  <title id="title">Metarise Studio — from long-form to short-form</title>
+  <desc id="desc">Dark, lime-accented product banner illustrating one landscape video becoming three vertical captioned clips.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#171B22"/><stop offset="1" stop-color="#0A0D12"/></linearGradient>
+    <radialGradient id="glow" cx=".76" cy=".4" r=".65"><stop stop-color="#C4F47B" stop-opacity=".13"/><stop offset="1" stop-color="#C4F47B" stop-opacity="0"/></radialGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#293828"/><stop offset="1" stop-color="#12161A"/></linearGradient>
+    <linearGradient id="video" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8EAA75"/><stop offset=".52" stop-color="#344B38"/><stop offset="1" stop-color="#182A2C"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#889DB3"/><stop offset="1" stop-color="#263844"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#E2B87A"/><stop offset="1" stop-color="#634A37"/></linearGradient>
+    <clipPath id="source"><rect x="665" y="105" width="222" height="127" rx="8"/></clipPath>
+    <clipPath id="short1"><rect x="917" y="80" width="97" height="177" rx="9"/></clipPath>
+    <clipPath id="short2"><rect x="1025" y="54" width="97" height="177" rx="9"/></clipPath>
+    <clipPath id="short3"><rect x="1133" y="105" width="97" height="177" rx="9"/></clipPath>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#DDE9D0" stroke-opacity=".05"/></pattern>
+    <g id="person">
+      <path d="M-44 61 Q-40 21 0 17 Q40 21 44 61Z" fill="#19242A"/>
+      <path d="M-11 12H11L15 30Q0 45-15 30Z" fill="#B98260"/>
+      <ellipse cx="0" cy="-9" rx="26" ry="33" fill="#CB9975"/>
+      <path d="M-26-8Q-32-43 0-43Q32-42 26-8L17-24Q-2-13-23-25Z" fill="#1C2828"/>
+      <path d="M-9 5Q0 9 9 5" fill="none" stroke="#7C503A" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-12 -9h4m16 0h4" stroke="#28322D" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect width="1280" height="438" rx="25" fill="url(#bg)"/>
+  <rect width="1280" height="438" rx="25" fill="url(#glow)"/>
+  <path d="M640 0H1280V438H640Z" fill="url(#grid)"/>
+  <path d="M640 36V402" stroke="#C4F47B" stroke-opacity=".12" stroke-dasharray="4 6"/>
+  <rect x="48" y="45" width="48" height="48" rx="13" fill="#C4F47B"/>
+  <path d="M59 80V57L72 69L85 57V80" fill="none" stroke="#14200C" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="Inter,Arial,sans-serif">
+    <text x="109" y="67" fill="#F6F8F5" font-size="21" font-weight="700">METARISE STUDIO</text>
+    <text x="109" y="86" fill="#9DA8B2" font-size="12" font-weight="500" letter-spacing="1.7">CREATOR TOOLKIT</text>
+    <text x="48" y="160" fill="#F4F7F4" font-size="51" font-weight="750" letter-spacing="-2.6">Long-form in.</text>
+    <text x="48" y="220" fill="#C4F47B" font-size="51" font-weight="750" letter-spacing="-2.6">Short-form out.</text>
+    <text x="50" y="268" fill="#C9CED5" font-size="21">Turn one video into a collection of</text>
+    <text x="50" y="297" fill="#C9CED5" font-size="21">captioned, vertical clips ready for review.</text>
+    <rect x="49" y="342" width="167" height="38" rx="19" fill="#263524" stroke="#526948"/>
+    <circle cx="67" cy="361" r="4" fill="#C4F47B"/>
+    <text x="81" y="366" fill="#D6F9AA" font-size="13.5" font-weight="650">LOCAL PROCESSING</text>
+    <rect x="227" y="342" width="136" height="38" rx="19" fill="#1A2028" stroke="#35404B"/>
+    <text x="247" y="366" fill="#E2E7EA" font-size="13.5" font-weight="650">OPEN SOURCE</text>
+    <rect x="374" y="342" width="75" height="38" rx="19" fill="#1A2028" stroke="#35404B"/>
+    <text x="397" y="366" fill="#E2E7EA" font-size="13.5" font-weight="650">MIT</text>
+    <text x="49" y="414" fill="#818E9C" font-size="12">Built for independent creators and creative teams.</text>
+  </g>
+  <!-- Original vector illustration of a source clip and three related vertical drafts. -->
+  <rect x="653" y="93" width="246" height="176" rx="14" fill="#1E252B" stroke="#414A4C"/>
+  <rect x="665" y="105" width="222" height="127" rx="8" fill="url(#video)"/>
+  <g clip-path="url(#source)">
+    <path d="M652 203L716 118L779 188L855 114L910 203Z" fill="#B6D9A2" opacity=".2"/>
+    <circle cx="846" cy="137" r="62" fill="#D6F7AE" opacity=".15"/>
+    <use href="#person" transform="translate(775 172) scale(1.32)"/>
+    <rect x="752" y="110" width="70" height="116" rx="3" fill="none" stroke="#C4F47B" stroke-width="1.6" stroke-dasharray="5 4"/>
+    <rect x="665" y="210" width="222" height="22" fill="#11171B" opacity=".5"/>
+    <path d="M676 222H696M699 222H712M716 222H727M731 222H768M772 222H801M806 222H834M838 222H876" stroke="#C4F47B" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  </g>
+  <path d="M665 250h221" stroke="#38434B" stroke-width="3" stroke-linecap="round"/>
+  <path d="M665 250h50m7 0h45m7 0h38m7 0h67" stroke="#81918C" stroke-width="3" stroke-linecap="round"/>
+  <path d="M711 242V258" stroke="#C4F47B" stroke-width="2"/>
+  <path d="M899 181H910" fill="none" stroke="#C4F47B" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="m905 176 5 5-5 5" fill="none" stroke="#C4F47B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g>
+    <rect x="910" y="73" width="111" height="191" rx="14" fill="#1D242B" stroke="#566467"/>
+    <rect x="917" y="80" width="97" height="177" rx="9" fill="url(#video)"/>
+    <g clip-path="url(#short1)">
+      <circle cx="1005" cy="125" r="48" fill="#C4F47B" opacity=".18"/>
+      <use href="#person" transform="translate(964 157) scale(1.2)"/>
+      <rect x="927" y="199" width="77" height="15" rx="3" fill="#121618" opacity=".86"/>
+      <rect x="939" y="216" width="53" height="12" rx="3" fill="#C4F47B"/>
+      <g font-family="Inter,Arial,sans-serif" font-size="8.3" font-weight="700" text-anchor="middle"><text x="966" y="210" fill="#FFFFFF">YOUR BIG IDEA</text><text x="966" y="225" fill="#13200C">IN 60 SEC</text></g>
+    </g>
+    <rect x="1018" y="47" width="111" height="191" rx="14" fill="#20262D" stroke="#C4F47B" stroke-opacity=".75"/>
+    <rect x="1025" y="54" width="97" height="177" rx="9" fill="url(#blue)"/>
+    <g clip-path="url(#short2)">
+      <path d="M1025 125L1122 72V231H1025Z" fill="#B4CBDD" opacity=".17"/>
+      <use href="#person" transform="translate(1074 132) scale(1.18)"/>
+      <rect x="1034" y="181" width="79" height="15" rx="3" fill="#0D171D" opacity=".85"/>
+      <rect x="1040" y="198" width="67" height="12" rx="3" fill="#C4F47B"/>
+      <g font-family="Inter,Arial,sans-serif" font-size="8.1" font-weight="700" text-anchor="middle"><text x="1074" y="192" fill="#FFFFFF">MAKE THE POINT</text><text x="1074" y="207" fill="#13200C">MEMORABLE</text></g>
+    </g>
+    <rect x="1126" y="98" width="111" height="191" rx="14" fill="#1D242B" stroke="#566467"/>
+    <rect x="1133" y="105" width="97" height="177" rx="9" fill="url(#gold)"/>
+    <g clip-path="url(#short3)">
+      <circle cx="1187" cy="130" r="45" fill="#FFE6BD" opacity=".17"/>
+      <use href="#person" transform="translate(1181 183) scale(1.18)"/>
+      <rect x="1143" y="224" width="77" height="15" rx="3" fill="#151719" opacity=".84"/>
+      <rect x="1153" y="241" width="57" height="12" rx="3" fill="#C4F47B"/>
+      <g font-family="Inter,Arial,sans-serif" font-size="8.4" font-weight="700" text-anchor="middle"><text x="1182" y="235" fill="#FFFFFF">ONE QUESTION</text><text x="1182" y="250" fill="#13200C">NEW ANGLE</text></g>
+    </g>
+  </g>
+  <g font-family="Inter,Arial,sans-serif" font-size="12" font-weight="600">
+    <text x="653" y="293" fill="#C4CCD2">01 / SOURCE VIDEO</text>
+    <text x="960" y="311" text-anchor="middle" fill="#C4CCD2">02 / CLIP</text>
+    <text x="1074" y="311" text-anchor="middle" fill="#C4CCD2">03 / CLIP</text>
+    <text x="1182" y="311" text-anchor="middle" fill="#C4CCD2">04 / CLIP</text>
+  </g>
+  <rect x="653" y="338" width="584" height="62" rx="13" fill="#181F24" stroke="#303E35"/>
+  <g font-family="Inter,Arial,sans-serif" font-size="13" font-weight="650">
+    <circle cx="677" cy="369" r="6" fill="#C4F47B"/><text x="691" y="374" fill="#D6E2D2">Transcribe</text>
+    <path d="M773 369h15" stroke="#718476"/>
+    <circle cx="806" cy="369" r="6" fill="#C4F47B"/><text x="820" y="374" fill="#D6E2D2">Find clips</text>
+    <path d="M891 369h14" stroke="#718476"/>
+    <circle cx="922" cy="369" r="6" fill="#C4F47B"/><text x="936" y="374" fill="#D6E2D2">Reframe</text>
+    <path d="M996 369h14" stroke="#718476"/>
+    <circle cx="1028" cy="369" r="6" fill="#C4F47B"/><text x="1042" y="374" fill="#D6E2D2">Animate</text>
+    <path d="M1101 369h14" stroke="#718476"/>
+    <circle cx="1133" cy="369" r="6" fill="#C4F47B"/><text x="1147" y="374" fill="#D6E2D2">Export</text>
+  </g>
+</svg>
