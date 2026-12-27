@@ -7,7 +7,8 @@ faster-whisper module, or automatically reframe around a detected face with
 OpenCV, render stylized animated SRT captions into MP4, and propose short
 clips from long-form videos. All tools process media locally without a paid
 API. The optional browser-based **Metarise Studio** interface brings the
-five tools into one workspace.
+five processing tools into one workspace, plus a One-Click Production
+workflow that combines them.
 
 ## Metarise Studio (graphical interface)
 
@@ -34,9 +35,10 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, or **AI Clip Generator** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, or **One-Click Production** in the sidebar.
 - For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
 - For AI Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
+- For One-Click Production, choose transcript analysis, framing and caption styling, then create a ZIP of captioned draft Reels in one job.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
 
@@ -312,6 +314,54 @@ the source association; the CLI checks the plan/source duration, not a
 cryptographic content fingerprint. Output ZIPs are staged before publication.
 Use the generated SRTs with Animated captions for burned-in text later.
 
+## One-Click Production
+
+Combine the five processing tools in a single, local job:
+
+1. Import a long-form video and a matching reviewed SRT, or choose local
+   faster-whisper transcription.
+2. Set clip duration bounds and maximum number of drafts. The existing clip
+   generator ranks and selects non-overlapping excerpts using transcript-based
+   editorial signals.
+3. Select **Auto** framing, explicit Smart Crop (OpenCV), center crop, or
+   padding. Auto uses Smart Crop when OpenCV is installed and ordinary center
+   crop otherwise. The existing crop tools generate each short-form video.
+4. The original cue timings are shifted to the clip's timeline and the
+   animated-caption renderer burns the chosen style into the MP4.
+5. Download one ZIP with captioned Reels, each matching editable SRT, and a
+   manifest containing source timestamps, editorial signal/reasons and
+   effective framing. The original source remains unchanged.
+
+In the Studio sidebar select **One-Click Production**. Once the local
+source, transcript mode, and options are set, click **Produce Reels**.
+The button starts a single asynchronous job and the archive is offered
+once every selected render succeeds.
+
+To run the same workflow without a graphical interface:
+
+```sh
+python3 production_workflow.py long-video.mp4 drafts.zip --transcript long-video.srt --minimum 20 --maximum 60 --count 5 --framing auto --style pop
+```
+
+Omit `--transcript` to use local Whisper. Manual framing options are
+`smart`, `crop` and `pad`. Use `--language ar` for Arabic as the main
+spoken language, or `--offline` when model weights are already cached.
+Default output is 1080 × 1920 at 30 fps. See `python3 production_workflow.py
+--help` for dimensions, quality, face detection, style, size, safe margin,
+font and other settings.
+
+The workflow creates **drafts** for editorial review; it neither predicts
+reach nor posts to social platforms. It automatically accepts the top
+ranked candidates. For detailed manual clip selection, use the standalone
+AI Clip Generator review screen first. The renderer requires FFmpeg with
+libass and FFprobe; local transcription and smart framing have their
+respective optional dependencies. Smart Crop follows a spatial face
+target, not the active speaker. Native fonts and mixed-language speech
+quality vary across systems. The smart branch trims without cropping first
+and uses high-quality intermediate encodes before the final caption render;
+this requires extra CPU time, disk space and re-encoding. The finished ZIP
+is staged and only published after all requested renders succeed.
+
 ## Development and tests
 
 ```sh
@@ -342,7 +392,13 @@ non-overlap, duration bounds, actual MP4/SRT ZIP creation, and the end-to-end
 Studio HTTP analysis/export workflow with a synthetic source and SRT. The
 DOM-adapter test verifies edited clip ranges are sent to the exporter. Real
 speech transcription, editorial selection on real long-form footage, and
-visual browser checks still require testing.
+visual browser checks still require testing. One-Click Production tests
+exercise real center/pad reframing, caption rendering, audio and ZIP
+packing, failure atomicity and the Studio HTTP path using synthetic
+footage. The smart branch renders with simulated face detections; the
+automatic-transcription adapter is exercised with a simulated transcript.
+Real OpenCV detection, Whisper recognition and real long-form editorial
+quality remain unverified in this test environment.
 
 ## Current scope
 
