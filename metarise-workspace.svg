@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 646" width="1280" height="646" role="img" aria-labelledby="title desc">
+<title id="title">Metarise Studio workspace illustration</title>
+<desc id="desc">An illustrative view of the actual Studio layout showing a source preview, local production settings, tools sidebar and export activity. Not an application screenshot.</desc>
+<defs>
+  <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#171B22"/><stop offset="1" stop-color="#0E1117"/></linearGradient>
+  <linearGradient id="preview" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#788F67"/><stop offset=".65" stop-color="#2F4740"/><stop offset="1" stop-color="#172A2E"/></linearGradient>
+  <clipPath id="previewcrop"><rect x="260" y="190" width="575" height="328" rx="9"/></clipPath>
+  <g id="subject">
+    <path d="M-112 110Q-93 26 0 25Q94 26 112 110Z" fill="#19262B"/>
+    <path d="M-24 10H24L30 48Q0 69-30 48Z" fill="#AF7857"/>
+    <ellipse cx="0" cy="-44" rx="53" ry="70" fill="#C99875"/>
+    <path d="M-55-34Q-65-118 0-118Q65-118 54-34L36-76Q0-49-48-75Z" fill="#1C2526"/>
+    <path d="M-24 -39h8m32 0h8" fill="none" stroke="#28302C" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-16-12Q0-4 16-12" stroke="#79543F" fill="none" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</defs>
+<rect width="1280" height="646" rx="20" fill="url(#back)"/>
+<rect x="14" y="14" width="1252" height="618" rx="15" fill="#11141A" stroke="#3D444F"/>
+<path d="M14 55H1266" stroke="#303640"/>
+<circle cx="36" cy="36" r="5" fill="#65727D"/><circle cx="53" cy="36" r="5" fill="#65727D"/><circle cx="70" cy="36" r="5" fill="#65727D"/>
+<g font-family="Inter,Arial,sans-serif">
+  <text x="640" y="41" font-size="12" text-anchor="middle" fill="#A0A8B2">Metarise Studio — local workspace</text>
+  <path d="M14 55h214v577H29Q14 632 14 617Z" fill="#171A21"/>
+  <path d="M228 55V632" stroke="#303640"/>
+  <rect x="31" y="75" width="33" height="33" rx="8" fill="#C4F47B"/>
+  <path d="M39 100V83l8.5 9 8.5-9v17" stroke="#15220C" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="75" y="89" font-size="13.5" fill="#F6F7F5" font-weight="700">Metarise Studio</text>
+  <text x="75" y="104" font-size="10" fill="#A0A8B2">Creator Toolkit</text>
+  <text x="31" y="142" fill="#7F8997" font-size="10" font-weight="700" letter-spacing="1.4">TOOLS</text>
+  <g fill="#BFC6CF" font-size="13" font-weight="550">
+    <text x="52" y="170">Vertical video</text>
+    <text x="52" y="206">Smart crop</text>
+    <text x="52" y="242">Subtitles</text>
+    <text x="52" y="278">Animated captions</text>
+    <text x="52" y="314">AI Clip Generator</text>
+  </g>
+  <g stroke="#828D9A" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="32" y="159" width="12" height="13" rx="2"/><path d="M36 159v13"/>
+    <path d="M31 204v-9h9m4 7v9h-9"/><circle cx="38" cy="202" r="3"/>
+    <rect x="31" y="232" width="13" height="12" rx="2"/><path d="M34 238h7"/>
+    <path d="M31 269h13m-6.5 0v13m-4 0h8"/>
+    <rect x="31" y="303" width="13" height="13" rx="2"/><path d="M39 303v13m-5-8 3 2-3 2Z"/>
+  </g>
+  <rect x="24" y="327" width="194" height="40" rx="8" fill="#293629" stroke="#45583B"/>
+  <path d="m40 337-8 11h7l-2 10 10-13h-7z" fill="none" stroke="#C4F47B" stroke-width="1.5" stroke-linejoin="round"/>
+  <text x="52" y="351" fill="#C4F47B" font-size="12" font-weight="700">One-Click Production</text>
+  <circle cx="35" cy="592" r="4" fill="#C4F47B"/><text x="45" y="596" font-size="11" fill="#BFC6CF">Local processing</text>
+  <text x="249" y="82" fill="#9DA6B2" font-size="11">Workspace / One-Click Production</text>
+  <text x="249" y="119" fill="#F6F7F8" font-size="27" font-weight="700" letter-spacing="-.8">One-Click Production</text>
+  <text x="249" y="139" fill="#A0ABB8" font-size="12">Turn a long video into captioned, vertical draft Reels with one export.</text>
+  <rect x="249" y="154" width="598" height="383" rx="12" fill="#191D24" stroke="#303741"/>
+  <text x="265" y="176" font-size="13" font-weight="650" fill="#F4F5F6">Preview</text>
+  <rect x="729" y="162" width="105" height="21" rx="5" fill="#11151B" stroke="#343C46"/>
+  <rect x="731" y="164" width="50" height="17" rx="3" fill="#353C46"/>
+  <text x="756" y="176" text-anchor="middle" fill="#F0F2F4" font-size="10">Source</text>
+  <text x="805" y="176" text-anchor="middle" fill="#9DA6B2" font-size="10">Output</text>
+  <rect x="260" y="190" width="575" height="328" rx="9" fill="url(#preview)"/>
+  <g clip-path="url(#previewcrop)">
+    <path d="M226 488L400 210L563 441L784 192L912 488Z" fill="#D8EDC2" opacity=".18"/>
+    <circle cx="741" cy="255" r="145" fill="#C4F47B" opacity=".1"/>
+    <path d="M275 337Q480 224 833 355V525H275Z" fill="#202E36" opacity=".22"/>
+    <use href="#subject" transform="translate(553 394) scale(1.45)"/>
+    <rect x="464" y="202" width="171" height="304" rx="4" fill="none" stroke="#C4F47B" stroke-dasharray="6 5" stroke-width="1.7"/>
+    <rect x="484" y="440" width="130" height="26" rx="4" fill="#11181B" fill-opacity=".88"/>
+    <text x="549" y="457" font-size="12" fill="#FFFFFF" font-weight="700" text-anchor="middle">MAKE IT CLEAR.</text>
+    <rect x="260" y="491" width="575" height="27" fill="#0C1116" opacity=".75"/>
+    <path d="m273 499 10 6-10 6z" fill="#F2F6F2"/>
+    <path d="M296 505H817" stroke="#636D74" stroke-width="2" stroke-linecap="round"/>
+    <path d="M296 505H487" stroke="#C4F47B" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="487" cy="505" r="3.5" fill="#C4F47B"/>
+  </g>
+  <rect x="859" y="154" width="389" height="383" rx="12" fill="#191D24" stroke="#303741"/>
+  <text x="876" y="176" font-size="13" font-weight="650" fill="#F4F5F6">Export settings</text>
+  <text x="1230" y="176" font-size="10" fill="#9DA6B2" text-anchor="end">Workflow</text>
+  <path d="M859 187h389" stroke="#303741"/>
+  <g font-size="11.5" font-weight="600" fill="#CBD2D9">
+    <text x="876" y="210">Transcript source</text>
+    <text x="876" y="270">Automatic framing</text>
+    <text x="876" y="330">Resolution</text>
+    <text x="876" y="390">Animation style</text>
+  </g>
+  <g fill="#12161D" stroke="#3A444F">
+    <rect x="875" y="219" width="355" height="34" rx="6"/>
+    <rect x="875" y="279" width="355" height="34" rx="6"/>
+    <rect x="875" y="339" width="355" height="34" rx="6"/>
+    <rect x="875" y="399" width="355" height="34" rx="6"/>
+  </g>
+  <g fill="#E1E6EB" font-size="12">
+    <text x="886" y="240">Existing or generated SRT</text>
+    <text x="886" y="300">Auto · Smart Crop or center</text>
+    <text x="886" y="360">1080 × 1920 · Vertical Full HD</text>
+    <text x="886" y="420">Pop · animated scale</text>
+  </g>
+  <g fill="none" stroke="#9EAAB5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m1211 233 4 4 4-4m-8 60 4 4 4-4m-8 60 4 4 4-4m-8 60 4 4 4-4"/>
+  </g>
+  <rect x="875" y="462" width="355" height="42" rx="8" fill="#C4F47B"/>
+  <path d="m987 477 10 6-10 6z" fill="#14220D"/>
+  <text x="1008" y="488" fill="#14220D" font-size="14" font-weight="750">Produce Reels</text>
+  <text x="1052" y="521" fill="#98A3AF" font-size="10" text-anchor="middle">Your original file stays unchanged.</text>
+  <rect x="249" y="549" width="999" height="66" rx="11" fill="#191D24" stroke="#303741"/>
+  <rect x="265" y="563" width="36" height="36" rx="8" fill="#263326" stroke="#4B6140"/>
+  <path d="M283 571v13m-5-5 5 5 5-5m-13 8v4h16v-4" stroke="#C4F47B" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="312" y="579" font-size="12.5" font-weight="650" fill="#F3F5F7">Export activity</text>
+  <text x="312" y="597" font-size="11.5" fill="#A0ABB8">Track processing and download your completed archive.</text>
+  <text x="1228" y="579" text-anchor="end" font-size="11" fill="#C4F47B">Local workspace</text>
+  <text x="1228" y="597" text-anchor="end" font-size="10" fill="#89939F">MP4 + SRT + manifest</text>
+</g>
+</svg>
