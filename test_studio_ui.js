@@ -26,9 +26,9 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   }
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   for (const [id, value] of Object.entries({resolution:"360,640", fps:"30",
-      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20",clipSourceType:"srt",clipMinimum:"20",clipMaximum:"60",clipCount:"5",productionFraming:"auto",quietThreshold:"-35",quietMinimum:".8",quietPadding:".2",silenceQuality:"20"}))
+      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20",clipSourceType:"srt",clipMinimum:"20",clipMaximum:"60",clipCount:"5",productionFraming:"auto",quietThreshold:"-35",quietMinimum:".8",quietPadding:".2",silenceQuality:"20",brollSourceType:"srt",brollCount:"6",brollSeconds:"3",brollGap:"5",brollQuality:"20"}))
     elements[id].value = value;
-  const modeButtons = ["reframe","smart","subtitles","burn","clips","production","silence"].map(mode=>new Element({dataset:{mode}}));
+  const modeButtons = ["reframe","smart","subtitles","burn","clips","production","silence","broll"].map(mode=>new Element({dataset:{mode}}));
   const framingButtons = ["crop","pad"].map(framing=>new Element({dataset:{framing}}));
   const requests = [];
   let selectedResponse = {id:"a".repeat(32),mode:"reframe",status:"done",name:"clip-vertical.mp4",log:"done"};
@@ -40,9 +40,11 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   };
   const fakeFetch = async (url, options={}) => {
     requests.push([url, options]);
-    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true,clips:true,production:true,silence:true})};
+    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true,clips:true,production:true,silence:true,broll:true})};
+    if(url==="/api/broll-media") return {ok:true,json:async()=>({id:"asset-book",name:"learning-book.png",size:1024})};
     if(url==="/api/captions") return {ok:true,json:async()=>({id:"imported-caption",name:"captions.srt"})};
     if(url==="/api/jobs") return {ok:true,json:async()=>selectedResponse};
+    if(url.includes("/output")&&selectedResponse.mode==="broll") return {ok:true,json:async()=>({duration_ms:12000,candidates:[{id:1,start_ms:1500,end_ms:4000,theme:"Learning",direction:"Show notes",search_terms:"book",match_terms:["book","learning"],excerpt:"Read a book."}]})};
     if(url.includes("/output")&&selectedResponse.mode==="silence") return {ok:true,json:async()=>({duration_ms:5000,cuts:[{id:1,start_ms:1000,end_ms:2000,kind:"silence",label:"Quiet audio"},{id:2,start_ms:3000,end_ms:3400,kind:"filler",label:"Euh"}]})};
     if(url.includes("/output")&&selectedResponse.mode==="clips") return {ok:true,json:async()=>({duration_ms:120000,candidates:[{id:1,start_ms:10000,end_ms:35000,score:85,excerpt:"Why? A useful example.",reasons:["clear ending boundary"]}]})};
     if(url.includes("/output")) return {ok:true,text:async()=>"1\n00:00:00,000 --> 00:00:01,000\nمرحبا"};
@@ -175,4 +177,32 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   assert.deepEqual(removalBody.selection,[1]);
   assert.equal(elements.outputTab.disabled,false);
   assert.equal(elements.download.download,"clean.mp4");
+  modeButtons[7].click();
+  assert.equal(elements.brollGroup.hidden,false);
+  assert.equal(elements.silencePanel.hidden,true);
+  selectedResponse={...selectedResponse,id:"1".repeat(32),mode:"broll",name:"broll-plan.json"};
+  await elements.run.click();
+  const planBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(planBody.mode,"broll");
+  assert.equal(planBody.caption_id,"imported-caption");
+  assert.equal(planBody.settings.seconds,3);
+  assert.equal(elements.brollPanel.hidden,false);
+  assert.equal(elements.exportBroll.disabled,true);
+  await vm.runInContext('uploadBroll([{name:"learning-book.png",size:1024}])',context);
+  assert.match(elements.brollLibrary.textContent,/1 local asset/);
+  assert.equal(vm.runInContext("suggestedAsset(brollPlan.candidates[0]).id",context),"asset-book");
+  assert.equal(elements.exportBroll.disabled,true);
+  vm.runInContext('brollRows[0].select.value="asset-book";updateBrollSummary()',context);
+  assert.equal(elements.exportBroll.disabled,false);
+  selectedResponse={...selectedResponse,id:"2".repeat(32),mode:"broll_export",name:"broll.mp4"};
+  await elements.exportBroll.click();
+  const brollBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(brollBody.mode,"broll_export");
+  assert.deepEqual(brollBody.selection,[{id:1,asset_id:"asset-book"}]);
+  assert.equal(elements.outputTab.disabled,false);
+  assert.equal(elements.download.download,"broll.mp4");
+  elements.brollSourceType.value="auto";elements.brollSourceType.events.change();
+  assert.equal(elements.subtitleGroup.hidden,false);
+  vm.runInContext("capabilities.subtitles=false",context);elements.brollSourceType.events.change();
+  assert.equal(elements.run.disabled,true);
 });
