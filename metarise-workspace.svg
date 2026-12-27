@@ -34,6 +34,7 @@
     <text x="52" y="278">Animated captions</text>
     <text x="52" y="314">AI Clip Generator</text>
     <text x="52" y="350">Silence &amp; fillers</text>
+    <text x="52" y="386">AI B-roll Assistant</text>
   </g>
   <g stroke="#828D9A" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="32" y="159" width="12" height="13" rx="2"/><path d="M36 159v13"/>
@@ -43,9 +44,10 @@
     <rect x="31" y="303" width="13" height="13" rx="2"/><path d="M39 303v13m-5-8 3 2-3 2Z"/>
   </g>
   <path d="M31 344h3l2-5 3 10 2-5h4" stroke="#828D9A" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-  <rect x="24" y="363" width="194" height="40" rx="8" fill="#293629" stroke="#45583B"/>
-  <path d="m40 373-8 11h7l-2 10 10-13h-7z" fill="none" stroke="#C4F47B" stroke-width="1.5" stroke-linejoin="round"/>
-  <text x="52" y="387" fill="#C4F47B" font-size="12" font-weight="700">One-Click Production</text>
+  <rect x="31" y="375" width="13" height="13" rx="2" fill="none" stroke="#828D9A" stroke-width="1.5"/><path d="m32 386 4-5 3 3 2-2 3 4" fill="none" stroke="#828D9A" stroke-width="1.25"/>
+  <rect x="24" y="399" width="194" height="40" rx="8" fill="#293629" stroke="#45583B"/>
+  <path d="m40 409-8 11h7l-2 10 10-13h-7z" fill="none" stroke="#C4F47B" stroke-width="1.5" stroke-linejoin="round"/>
+  <text x="52" y="423" fill="#C4F47B" font-size="12" font-weight="700">One-Click Production</text>
   <circle cx="35" cy="592" r="4" fill="#C4F47B"/><text x="45" y="596" font-size="11" fill="#BFC6CF">Local processing</text>
   <text x="249" y="82" fill="#9DA6B2" font-size="11">Workspace / One-Click Production</text>
   <text x="249" y="119" fill="#F6F7F8" font-size="27" font-weight="700" letter-spacing="-.8">One-Click Production</text>
