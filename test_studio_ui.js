@@ -26,9 +26,9 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   }
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   for (const [id, value] of Object.entries({resolution:"360,640", fps:"30",
-      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20",clipSourceType:"srt",clipMinimum:"20",clipMaximum:"60",clipCount:"5"}))
+      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20",clipSourceType:"srt",clipMinimum:"20",clipMaximum:"60",clipCount:"5",productionFraming:"auto"}))
     elements[id].value = value;
-  const modeButtons = ["reframe","smart","subtitles","burn","clips"].map(mode=>new Element({dataset:{mode}}));
+  const modeButtons = ["reframe","smart","subtitles","burn","clips","production"].map(mode=>new Element({dataset:{mode}}));
   const framingButtons = ["crop","pad"].map(framing=>new Element({dataset:{framing}}));
   const requests = [];
   let selectedResponse = {id:"a".repeat(32),mode:"reframe",status:"done",name:"clip-vertical.mp4",log:"done"};
@@ -40,7 +40,7 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   };
   const fakeFetch = async (url, options={}) => {
     requests.push([url, options]);
-    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true,clips:true})};
+    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true,clips:true,production:true})};
     if(url==="/api/captions") return {ok:true,json:async()=>({id:"imported-caption",name:"captions.srt"})};
     if(url==="/api/jobs") return {ok:true,json:async()=>selectedResponse};
     if(url.includes("/output")&&selectedResponse.mode==="clips") return {ok:true,json:async()=>({duration_ms:120000,candidates:[{id:1,start_ms:10000,end_ms:35000,score:85,excerpt:"Why? A useful example.",reasons:["clear ending boundary"]}]})};
@@ -120,4 +120,31 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   assert.deepEqual(exportBody.selection,[{start_ms:12000,end_ms:34000}]);
   assert.equal(elements.download.download,"clips.zip");
   assert.equal(elements.outputTab.disabled,true);
+  modeButtons[5].click();
+  assert.equal(elements.productionGroup.hidden,false);
+  assert.equal(elements.burnGroup.hidden,false);
+  assert.equal(elements.burnCaptionFileGroup.hidden,true);
+  assert.equal(elements.clipsGroup.hidden,false);
+  assert.equal(elements.clipPanel.hidden,true);
+  assert.equal(elements.run.disabled,false);
+  selectedResponse={...selectedResponse,id:"d".repeat(32),mode:"production",name:"production.zip"};
+  await elements.run.click();
+  let productionBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(productionBody.mode,"production");
+  assert.equal(productionBody.caption_id,"imported-caption");
+  assert.equal(productionBody.settings.framing,"auto");
+  assert.equal(productionBody.settings.style,"pop");
+  assert.equal(elements.download.download,"production.zip");
+  assert.equal(elements.outputTab.disabled,true);
+  elements.clipSourceType.value="auto";elements.clipSourceType.events.change();
+  await elements.run.click();
+  productionBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(productionBody.caption_id,undefined);
+  assert.equal(productionBody.settings.language,"ar");
+  vm.runInContext("capabilities.smart=false",context);
+  elements.productionFraming.value="smart";elements.productionFraming.events.change();
+  assert.equal(elements.run.disabled,true);
+  elements.productionFraming.value="auto";elements.productionFraming.events.change();
+  assert.equal(elements.run.disabled,false);
+  assert.match(elements.productionFramingHint.textContent,/center crop/);
 });
