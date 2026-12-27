@@ -9,7 +9,7 @@ faster-whisper module, or automatically reframe around a detected face with
 OpenCV, render stylized animated SRT captions into MP4, and propose short
 clips from long-form videos. All tools process media locally without a paid
 API. The optional browser-based **Metarise Studio** interface brings the
-five processing tools into one workspace, plus a One-Click Production
+six processing tools into one workspace, plus a One-Click Production
 workflow that combines them.
 
 ## Metarise Studio (graphical interface)
@@ -37,9 +37,10 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, or **One-Click Production** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, **Silence & fillers**, or **One-Click Production** in the sidebar.
 - For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
 - For AI Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
+- For Silence & fillers, analyze quiet audio, optionally use a matching SRT, review proposed cuts and export a shorter MP4.
 - For One-Click Production, choose transcript analysis, framing and caption styling, then create a ZIP of captioned draft Reels in one job.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
@@ -316,9 +317,53 @@ the source association; the CLI checks the plan/source duration, not a
 cryptographic content fingerprint. Output ZIPs are staged before publication.
 Use the generated SRTs with Animated captions for burned-in text later.
 
+## Silence & fillers
+
+Tighten a talking-head recording without altering its framing. The local
+FFmpeg silence detector proposes quiet intervals below the chosen threshold
+(default −35 dB, minimum quiet period 0.8 s). Keep 0.2 s at each edge by
+default so pauses are shortened rather than erased. Choose **Silence &
+fillers** in Studio, import a video with audio and click **Find pauses**.
+
+- Optional: import a matching UTF-8 SRT. Its cue intervals protect speech
+  from quiet-gap cuts. Isolated, short cues containing a limited filler
+  pattern (e.g. "um", "uh", "euh") are suggested separately, unchecked.
+- Preview the original near each proposed cut; listen and uncheck any pause
+  you want to preserve. Explicitly select any filler you want to remove.
+- Click **Remove selected intervals**. Preview and download the resulting MP4.
+  Video and audio are cut together; the original remains unchanged. Existing
+  subtitle timestamps are no longer valid after standalone removal; regenerate
+  the SRT for the edited video.
+
+Quietness is not speech detection: music, room noise, whispering and timed
+dramatic pauses can defeat or mislead the detector. Fillers inside longer
+caption cues are not detected, and Arabic/Darija or mixed-language examples
+need human judgment. Suggestions are limited to 120 per analysis; a nearly
+silent recording is not automatically cut. Real speech quality still needs
+validation. Expect visible jump cuts and frame-level timing differences.
+
+CLI (with FFmpeg and FFprobe, no new Python dependencies):
+
+```sh
+python3 silence_removal.py analyze source.mp4 pauses.json --threshold -35 --minimum 0.8 --padding 0.2
+```
+
+Add `--transcript source.srt` to protect cue intervals and propose isolated
+fillers. Review `pauses.json`, then create a JSON array of the IDs to remove
+(e.g. `[1, 3]`, only for IDs that actually exist).
+
+```sh
+python3 silence_removal.py export source.mp4 pauses.json selection.json clean.mp4
+```
+
+The export validates the plan against the exact source file digest and
+duration. It protects existing outputs unless `--overwrite` is supplied.
+Only the selected intervals are removed.
+
 ## One-Click Production
 
-Combine the five processing tools in a single, local job:
+Combine the six processing tools in a single, local job (pause shortening
+is optional):
 
 1. Import a long-form video and a matching reviewed SRT, or choose local
    faster-whisper transcription.
@@ -328,9 +373,10 @@ Combine the five processing tools in a single, local job:
 3. Select **Auto** framing, explicit Smart Crop (OpenCV), center crop, or
    padding. Auto uses Smart Crop when OpenCV is installed and ordinary center
    crop otherwise. The existing crop tools generate each short-form video.
-4. The original cue timings are shifted to the clip's timeline and the
+4. Optionally enable **Shorten quiet gaps** after reframing. Only quiet gaps outside transcript cues are removed; spoken fillers are never auto-removed. The caption timeline is remapped and each manifest entry records the removed ranges relative to the original clip start. This option requires a decodable audio stream.
+5. The original cue timings are shifted to the clip's timeline and the
    animated-caption renderer burns the chosen style into the MP4.
-5. Download one ZIP with captioned Reels, each matching editable SRT, and a
+6. Download one ZIP with captioned Reels, each matching editable SRT, and a
    manifest containing source timestamps, editorial signal/reasons and
    effective framing. The original source remains unchanged.
 
@@ -345,7 +391,7 @@ To run the same workflow without a graphical interface:
 python3 production_workflow.py long-video.mp4 drafts.zip --transcript long-video.srt --minimum 20 --maximum 60 --count 5 --framing auto --style pop
 ```
 
-Omit `--transcript` to use local Whisper. Manual framing options are
+Add `--remove-silence` to shorten quiet gaps; tune `--silence-threshold`, `--silence-minimum` and `--silence-padding`. Omit `--transcript` to use local Whisper. Manual framing options are
 `smart`, `crop` and `pad`. Use `--language ar` for Arabic as the main
 spoken language, or `--offline` when model weights are already cached.
 Default output is 1080 × 1920 at 30 fps. See `python3 production_workflow.py
@@ -399,6 +445,7 @@ exercise real center/pad reframing, caption rendering, audio and ZIP
 packing, failure atomicity and the Studio HTTP path using synthetic
 footage. The smart branch renders with simulated face detections; the
 automatic-transcription adapter is exercised with a simulated transcript.
+Silence removal tests exercise event parsing, cue protection, filler proposals, source verification, actual audio/video cuts, retimed production captions, HTTP review/export and DOM-adapter selection. Synthetic tones and gaps are not substitutes for real speech tests.
 Real OpenCV detection, Whisper recognition and real long-form editorial
 quality remain unverified in this test environment.
 
