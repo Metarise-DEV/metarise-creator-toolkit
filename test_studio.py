@@ -45,6 +45,18 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_job("smart", Path("in"), Path("out"), {"smoothing": float("nan")})
 
+    def test_clip_command_routes(self):
+        command = build_job("clips", Path("in.mp4"), Path("plan.json"),
+                            {"minimum": 10, "maximum": 20}, Path("captions.srt"))
+        self.assertEqual(command[3], "analyze")
+        self.assertEqual(command[command.index("--transcript") + 1], "captions.srt")
+        command = build_job("clip_export", Path("in.mp4"), Path("clips.zip"),
+                            {"width": 100, "height": 180},
+                            plan=Path("plan.json"), selection=Path("selection.json"))
+        self.assertEqual(command[3:8], ["export", "in.mp4", "plan.json", "selection.json", "clips.zip"])
+        with self.assertRaises(ValueError):
+            build_job("clips", Path("in.mp4"), Path("plan.json"), {"minimum": 30, "maximum": 10})
+
     def test_filename_handling(self):
         self.assertEqual(safe_name("folder%2Fvideo%20test.mp4"), "video test.mp4")
         with self.assertRaises(ValueError):
@@ -211,6 +223,43 @@ class StudioTests(unittest.TestCase):
         partial, fragment, _ = self.fetch(url, headers={"Range": "bytes=0-31"})
         self.assertEqual(partial, 206)
         self.assertEqual(fragment, content[:32])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_real_clip_workflow(self):
+        import zipfile
+        video = self.root / "long.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=320x180:rate=10", "-t", "3",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True)
+        source = self.upload(video.read_bytes())
+        _, data, _ = self.fetch("/api/captions", b"1\n00:00:00,000 --> 00:00:02,000\nWhy? Here is an example.",
+                                {"X-Filename": "captions.srt"})
+        caption_id = json.loads(data)["id"]
+        _, job = self.json_request("/api/jobs", {"mode": "clips", "source_id": source["id"],
+                                  "caption_id": caption_id,
+                                  "settings": {"minimum": 1, "maximum": 2, "count": 2}})
+        plan = self.wait_job(job["id"])
+        self.assertEqual(plan["status"], "done", plan.get("log"))
+        self.workspace.worker.join()
+        _, plan_bytes, headers = self.fetch("/api/jobs/" + plan["id"] + "/output")
+        self.assertIn("application/json", headers["Content-Type"])
+        plan_data = json.loads(plan_bytes)
+        self.assertEqual(len(plan_data["candidates"]), 1)
+        other = self.upload(video.read_bytes(), "other.mp4")
+        with self.assertRaises(HTTPError) as mismatch:
+            self.json_request("/api/jobs", {"mode": "clip_export", "source_id": other["id"],
+                                            "plan_job_id": plan["id"], "selection": []})
+        self.assertEqual(mismatch.exception.code, 400)
+        _, export = self.json_request("/api/jobs", {"mode": "clip_export", "source_id": source["id"],
+                              "plan_job_id": plan["id"], "selection": [{"start_ms": 400, "end_ms": 1800}],
+                              "settings": {"width": 100, "height": 180, "fps": 10}})
+        result = self.wait_job(export["id"])
+        self.assertEqual(result["status"], "done", result.get("log"))
+        _, bundle, headers = self.fetch("/api/jobs/" + result["id"] + "/output")
+        self.assertEqual(headers["Content-Type"], "application/zip")
+        with zipfile.ZipFile(__import__("io").BytesIO(bundle)) as archive:
+            self.assertIn("clip-01.mp4", archive.namelist())
+            self.assertIn("clip-01.srt", archive.namelist())
 
 
 if __name__ == "__main__":
