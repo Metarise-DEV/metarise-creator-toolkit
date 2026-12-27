@@ -31,7 +31,8 @@ MEDIA_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mp3",
                     ".wav", ".m4a", ".aac", ".flac", ".ogg", ".aiff"}
 MODE_NAMES = {"reframe": "Vertical conversion", "smart": "Face-aware crop",
               "subtitles": "Automatic subtitles", "burn": "Animated captions",
-              "clips": "Find clips", "clip_export": "Export reviewed clips"}
+              "clips": "Find clips", "clip_export": "Export reviewed clips",
+              "production": "One-Click Production"}
 
 
 def integer(data: dict, key: str, default: int, lo: int, hi: int,
@@ -71,6 +72,40 @@ def build_job(mode: str, source: Path, output: Path, settings: dict,
         command = [sys.executable, "-u", str(ROOT / "clip_generator.py"), "analyze",
                    str(source), str(output), "--minimum", str(minimum), "--maximum", str(maximum),
                    "--count", str(integer(settings, "count", 5, 1, 10))]
+        if captions:
+            command += ["--transcript", str(captions)]
+        else:
+            command += ["--model", choice(settings, "model", "small",
+                        {"tiny", "base", "small", "medium", "large-v3"}),
+                        "--language", choice(settings, "language", "auto", {"auto", "ar", "fr", "en"})]
+            offline = settings.get("offline", False)
+            if type(offline) is not bool:
+                raise ValueError("Invalid offline setting.")
+            if offline:
+                command.append("--offline")
+        return command
+    if mode == "production":
+        minimum = integer(settings, "minimum", 20, 1, 180)
+        maximum = integer(settings, "maximum", 60, 1, 180)
+        if minimum > maximum:
+            raise ValueError("Minimum duration must not exceed maximum duration.")
+        command = [sys.executable, "-u", str(ROOT / "production_workflow.py"),
+                   str(source), str(output), "--minimum", str(minimum), "--maximum", str(maximum),
+                   "--count", str(integer(settings, "count", 5, 1, 10)),
+                   "--framing", choice(settings, "framing", "auto", {"auto", "smart", "crop", "pad"}),
+                   "--width", str(integer(settings, "width", 1080, 2, 3840, True)),
+                   "--height", str(integer(settings, "height", 1920, 2, 3840, True)),
+                   "--fps", str(integer(settings, "fps", 30, 1, 60)),
+                   "--crf", str(integer(settings, "crf", 20, 0, 51)),
+                   "--detect-fps", str(integer(settings, "detect_fps", 5, 1, 30)),
+                   "--smoothing", str(number(settings, "smoothing", 0.35, 0, 10)),
+                   "--hold", str(number(settings, "hold", 1, 0, 10)),
+                   "--style", choice(settings, "style", "pop", {"clean", "pop", "accent"}),
+                   "--font", choice(settings, "font", "DejaVu Sans",
+                                    {"DejaVu Sans", "Arial", "Noto Sans", "Noto Sans Arabic"}),
+                   "--position", choice(settings, "position", "bottom", {"bottom", "center", "top"}),
+                   "--size", str(integer(settings, "size", 42, 20, 80)),
+                   "--margin", str(integer(settings, "margin", 15, 0, 35))]
         if captions:
             command += ["--transcript", str(captions)]
         else:
@@ -144,7 +179,7 @@ def capabilities() -> dict:
             burn = b"Render ASS subtitles" in filters
         except (OSError, subprocess.SubprocessError):
             pass
-    return {"ffmpeg": ffmpeg is not None, "burn": burn,
+    return {"ffmpeg": ffmpeg is not None, "burn": burn, "production": burn,
             "clips": bool(ffmpeg and shutil.which("ffprobe")),
             "smart": importlib.util.find_spec("cv2") is not None
                      and importlib.util.find_spec("numpy") is not None,
@@ -205,7 +240,7 @@ class Workspace:
             if not source or source["path"].suffix.lower() == ".srt":
                 raise ValueError("Import a media source first.")
             caption_path = None
-            if mode in ("burn", "clips"):
+            if mode in ("burn", "clips", "production"):
                 caption_id, caption_job_id = data.get("caption_id"), data.get("caption_job_id")
                 if isinstance(caption_id, str):
                     caption_record = self.sources.get(caption_id)
@@ -218,19 +253,26 @@ class Workspace:
                 if caption_path is None and (mode == "burn" or caption_id is not None or caption_job_id is not None):
                     raise ValueError("Import a corrected SRT or reuse generated captions.")
             available = capabilities()
-            if mode in ("reframe", "smart", "burn", "clips", "clip_export") and not available["ffmpeg"]:
+            if mode in ("reframe", "smart", "burn", "clips", "clip_export", "production") and not available["ffmpeg"]:
                 raise ValueError("FFmpeg is required for video processing.")
             capability = "clips" if mode == "clip_export" else mode
             if mode != "reframe" and not available.get(capability, False):
                 raise ValueError("The optional " + capability + " dependencies are not installed.")
-            if mode == "clips" and caption_path is None and not available["subtitles"]:
+            if mode in ("clips", "production") and caption_path is None and not available["subtitles"]:
                 raise ValueError("Import an SRT transcript or install the transcription dependencies.")
+            settings = data.get("settings", {})
+            if not isinstance(settings, dict):
+                raise ValueError("Invalid processing settings.")
+            if mode == "production" and settings.get("framing") == "smart" and not available["smart"]:
+                raise ValueError("Install OpenCV for explicit smart framing or choose auto/crop/pad.")
             job_id = uuid.uuid4().hex
-            suffix = {"subtitles": ".srt", "clips": ".json", "clip_export": ".zip"}.get(mode, ".mp4")
+            suffix = {"subtitles": ".srt", "clips": ".json", "clip_export": ".zip",
+                      "production": ".zip"}.get(mode, ".mp4")
             output = self.root / (job_id + suffix)
             download = Path(source["name"]).stem + ("-captions" if mode == "subtitles"
                        else "-smart" if mode == "smart" else "-captioned" if mode == "burn"
-                       else "-clip-plan" if mode == "clips" else "-clips" if mode == "clip_export" else "-vertical") + suffix
+                       else "-clip-plan" if mode == "clips" else "-clips" if mode == "clip_export"
+                       else "-production" if mode == "production" else "-vertical") + suffix
             plan_path = selection_path = None
             if mode == "clip_export":
                 plan_id = data.get("plan_job_id")
@@ -243,7 +285,7 @@ class Workspace:
                 checked = validate_selection(data.get("selection"), plan_data["duration_ms"])
                 selection_path = self.root / (job_id + "-selection.json")
                 write_json(selection_path, checked)
-            command = build_job(mode, source["path"], output, data.get("settings", {}),
+            command = build_job(mode, source["path"], output, settings,
                                 caption_path, plan_path, selection_path)
             record = {"id": job_id, "mode": mode, "status": "queued", "name": download,
                       "source_id": source_id,
