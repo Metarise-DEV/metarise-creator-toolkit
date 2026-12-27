@@ -9,7 +9,7 @@ faster-whisper module, or automatically reframe around a detected face with
 OpenCV, render stylized animated SRT captions into MP4, and propose short
 clips from long-form videos. All tools process media locally without a paid
 API. The optional browser-based **Metarise Studio** interface brings the
-six processing tools into one workspace, plus a One-Click Production
+seven processing tools into one workspace, plus a One-Click Production
 workflow that combines them.
 
 ## Metarise Studio (graphical interface)
@@ -37,10 +37,11 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, **Silence & fillers**, or **One-Click Production** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, **Silence & fillers**, **AI B-roll Assistant**, or **One-Click Production** in the sidebar.
 - For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
 - For AI Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
 - For Silence & fillers, analyze quiet audio, optionally use a matching SRT, review proposed cuts and export a shorter MP4.
+- For AI B-roll Assistant, analyze a matching transcript, import local visual assets, review suggested moments and render only the chosen inserts.
 - For One-Click Production, choose transcript analysis, framing and caption styling, then create a ZIP of captioned draft Reels in one job.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
@@ -360,10 +361,71 @@ The export validates the plan against the exact source file digest and
 duration. It protects existing outputs unless `--overwrite` is supplied.
 Only the selected intervals are removed.
 
+## AI B-roll Assistant
+
+Create a visual storyboard from a timed transcript, then manually match
+suggested insert slots with your own B-roll. It is a local keyword-based
+editorial assistant, **not** an image/video generation model or a stock-media
+download service. The optional Whisper engine can supply a transcript; the
+actual shot suggestions come from a small editable vocabulary for English,
+French and Arabic/Darija-related terms.
+
+1. Import a source video, then choose **AI B-roll Assistant**.
+2. Choose a matching UTF-8 SRT file, reuse generated captions, or transcribe
+   locally. Set insert length (1.5–5 s), spacing and maximum slots (1–12).
+3. Click **Find B-roll moments**. Each suggestion shows the source excerpt,
+   timestamp, theme, shot direction and search idea. Unknown concepts get a
+   generic suggestion for manual judgment, not a fabricated subject.
+4. Import photos or videos to the local library (JPEG, PNG, WebP, MP4, MOV,
+   MKV, WebM, AVI or M4V; up to 100 MB each, 24 assets per Studio session).
+   The UI suggests a filename match when terms overlap; it does not interpret
+   image content. Use only authorized footage and images.
+5. Preview the moment in the original and choose an asset for each approved
+   slot. Unselected slots remain untouched. Video inserts use the beginning
+   of the file and need sufficient duration; still images fill the slot.
+6. Click **Render selected B-roll**. The output is a separate MP4 with
+   full-frame inserts, center-fill crop, and the source audio only
+   (re-encoded; insert audio is ignored). The source timeline is preserved
+   within frame-level timing tolerance. Existing SRT timing can be reused.
+
+For best results, add B-roll before burning captions: full-frame inserts
+cover the original picture, including any text already burned into it.
+Editorial suggestions and filename matches are not semantic or visual
+understanding. Review context for every insert and use a suitable source
+and asset aspect ratio. No stock downloads, AI-created visuals, semantic
+image indexing, transitions or automatic B-roll insertion in One-Click
+Production are implemented. The separate review step is intentional.
+
+CLI example:
+
+```sh
+python3 broll_generator.py analyze source.mp4 storyboard.json --transcript source.srt --count 6 --seconds 3 --gap 5
+```
+
+Omit `--transcript` for optional local Whisper. Inspect the storyboard and
+create a selection JSON file mapping actual candidate IDs to authorized
+local assets (illustrative example, change the paths and IDs):
+
+```json
+[
+  {"id": 1, "asset": "media/notes.jpg"},
+  {"id": 2, "asset": "media/workspace.mp4"}
+]
+```
+
+```sh
+python3 broll_generator.py export source.mp4 storyboard.json selection.json with-broll.mp4
+```
+
+The plan is bound to the exact source file; export validates candidate IDs
+and source digest. The source and assets are protected from overwriting.
+If a video insert is too short, choose a longer asset (or reanalyze with
+a shorter slot). A failed composition does not publish a partial output.
+
 ## One-Click Production
 
-Combine the six processing tools in a single, local job (pause shortening
-is optional):
+Combine the original six processing tools in a single, local job (pause shortening
+is optional). B-roll remains a standalone, manually reviewed tool:
 
 1. Import a long-form video and a matching reviewed SRT, or choose local
    faster-whisper transcription.
@@ -446,6 +508,7 @@ packing, failure atomicity and the Studio HTTP path using synthetic
 footage. The smart branch renders with simulated face detections; the
 automatic-transcription adapter is exercised with a simulated transcript.
 Silence removal tests exercise event parsing, cue protection, filler proposals, source verification, actual audio/video cuts, retimed production captions, HTTP review/export and DOM-adapter selection. Synthetic tones and gaps are not substitutes for real speech tests.
+B-roll tests cover multilingual topic cues, bounded intervals, selection validation, actual still/video inserts, source-audio retention and the local API/DOM adapter. Real editorial relevance and visual review of the application still require testing.
 Real OpenCV detection, Whisper recognition and real long-form editorial
 quality remain unverified in this test environment.
 
