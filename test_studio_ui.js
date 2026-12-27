@@ -14,32 +14,36 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   class Element {
     constructor(attrs = {}) {
       Object.assign(this, {hidden:false, disabled:false, value:"", checked:false,
-        textContent:"", style:{}, dataset:{}, attributes:{}, events:{}}, attrs);
+        textContent:"", style:{}, dataset:{}, attributes:{}, events:{}, children:[]}, attrs);
       this.classList = {add(){}, remove(){}, toggle(){}};
     }
     addEventListener(name, callback) { this.events[name] = callback; }
     setAttribute(name, value) { this.attributes[name] = String(value); }
     removeAttribute(name) { delete this.attributes[name]; }
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this.children=items; }
     pause() {} load() {} click() { return this.events.click?.(); }
   }
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   for (const [id, value] of Object.entries({resolution:"360,640", fps:"30",
-      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20"}))
+      quality:"20", detection:"5", smoothing:"0.35", hold:"1", language:"ar", model:"small",captionStyle:"pop",captionFont:"DejaVu Sans",captionPosition:"bottom",captionSize:"42",captionMargin:"15",burnQuality:"20",clipSourceType:"srt",clipMinimum:"20",clipMaximum:"60",clipCount:"5"}))
     elements[id].value = value;
-  const modeButtons = ["reframe","smart","subtitles","burn"].map(mode=>new Element({dataset:{mode}}));
+  const modeButtons = ["reframe","smart","subtitles","burn","clips"].map(mode=>new Element({dataset:{mode}}));
   const framingButtons = ["crop","pad"].map(framing=>new Element({dataset:{framing}}));
   const requests = [];
   let selectedResponse = {id:"a".repeat(32),mode:"reframe",status:"done",name:"clip-vertical.mp4",log:"done"};
   const doc = {
+    createElement(tag){ return new Element({tagName:tag}); },
     getElementById(id){ assert.ok(elements[id], "Unknown element: "+id); return elements[id]; },
     querySelector(selector){ assert.equal(selector,'meta[name="studio-token"]');return {content:"test-token"}; },
     querySelectorAll(selector){ return selector==="[data-mode]"?modeButtons:framingButtons; }
   };
   const fakeFetch = async (url, options={}) => {
     requests.push([url, options]);
-    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true})};
+    if(url==="/api/status") return {ok:true,json:async()=>({ffmpeg:true,smart:true,subtitles:true,burn:true,clips:true})};
     if(url==="/api/captions") return {ok:true,json:async()=>({id:"imported-caption",name:"captions.srt"})};
     if(url==="/api/jobs") return {ok:true,json:async()=>selectedResponse};
+    if(url.includes("/output")&&selectedResponse.mode==="clips") return {ok:true,json:async()=>({duration_ms:120000,candidates:[{id:1,start_ms:10000,end_ms:35000,score:85,excerpt:"Why? A useful example.",reasons:["clear ending boundary"]}]})};
     if(url.includes("/output")) return {ok:true,text:async()=>"1\n00:00:00,000 --> 00:00:01,000\nمرحبا"};
     throw Error("Unexpected request "+url);
   };
@@ -99,4 +103,21 @@ test("Studio UI routes tools, validates readiness, uploads and downloads an expo
   burnBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
   assert.equal(burnBody.caption_id,"imported-caption");
   assert.equal(elements.captionName.textContent,"captions.srt");
+  modeButtons[4].click();
+  assert.equal(elements.clipsGroup.hidden,false);
+  assert.equal(elements.run.disabled,false);
+  selectedResponse={...selectedResponse,id:"b".repeat(32),mode:"clips",name:"clip-plan.json"};
+  await elements.run.click();
+  const analysisBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(analysisBody.mode,"clips");assert.equal(analysisBody.caption_id,"imported-caption");
+  assert.equal(elements.clipPanel.hidden,false);
+  assert.equal(elements.clipRows.children.length,1);
+  vm.runInContext('clipRows[0].start.value="12"; clipRows[0].end.value="34"',context);
+  selectedResponse={...selectedResponse,id:"c".repeat(32),mode:"clip_export",name:"clips.zip"};
+  await elements.exportClips.click();
+  const exportBody=JSON.parse(requests.filter(r=>r[0]==="/api/jobs").at(-1)[1].body);
+  assert.equal(exportBody.mode,"clip_export");assert.equal(exportBody.plan_job_id,"b".repeat(32));
+  assert.deepEqual(exportBody.selection,[{start_ms:12000,end_ms:34000}]);
+  assert.equal(elements.download.download,"clips.zip");
+  assert.equal(elements.outputTab.disabled,true);
 });
