@@ -22,6 +22,7 @@ import uuid
 import webbrowser
 
 from clip_generator import read_json, validate_selection, write_json
+from silence_removal import selected_cuts
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 2 * 1024**3
@@ -32,7 +33,8 @@ MEDIA_EXTENSIONS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".mp3",
 MODE_NAMES = {"reframe": "Vertical conversion", "smart": "Face-aware crop",
               "subtitles": "Automatic subtitles", "burn": "Animated captions",
               "clips": "Find clips", "clip_export": "Export reviewed clips",
-              "production": "One-Click Production"}
+              "production": "One-Click Production", "silence": "Find pauses",
+              "silence_export": "Remove reviewed pauses"}
 
 
 def integer(data: dict, key: str, default: int, lo: int, hi: int,
@@ -64,6 +66,20 @@ def build_job(mode: str, source: Path, output: Path, settings: dict,
     """Validate settings and construct a subprocess argument list, never a shell command."""
     if mode not in MODE_NAMES or not isinstance(settings, dict):
         raise ValueError("Unknown processing mode or invalid settings.")
+    if mode == "silence":
+        command = [sys.executable, "-u", str(ROOT / "silence_removal.py"), "analyze",
+                   str(source), str(output), "--threshold", str(number(settings, "threshold", -35, -60, -15)),
+                   "--minimum", str(number(settings, "minimum", .8, .3, 5)),
+                   "--padding", str(number(settings, "padding", .2, .05, .75))]
+        if captions:
+            command += ["--transcript", str(captions)]
+        return command
+    if mode == "silence_export":
+        if not plan or not selection:
+            raise ValueError("Review a pause detection plan first.")
+        return [sys.executable, "-u", str(ROOT / "silence_removal.py"), "export",
+                str(source), str(plan), str(selection), str(output),
+                "--crf", str(integer(settings, "crf", 20, 0, 51))]
     if mode == "clips":
         minimum = integer(settings, "minimum", 20, 1, 180)
         maximum = integer(settings, "maximum", 60, 1, 180)
@@ -117,6 +133,13 @@ def build_job(mode: str, source: Path, output: Path, settings: dict,
                 raise ValueError("Invalid offline setting.")
             if offline:
                 command.append("--offline")
+        remove = settings.get("remove_silence", False)
+        if type(remove) is not bool:
+            raise ValueError("Invalid silence removal setting.")
+        if remove:
+            command += ["--remove-silence", "--silence-threshold", str(number(settings, "silence_threshold", -35, -60, -15)),
+                        "--silence-minimum", str(number(settings, "silence_minimum", .8, .3, 5)),
+                        "--silence-padding", str(number(settings, "silence_padding", .2, .05, .75))]
         return command
     if mode == "clip_export":
         if not plan or not selection:
@@ -181,6 +204,7 @@ def capabilities() -> dict:
             pass
     return {"ffmpeg": ffmpeg is not None, "burn": burn, "production": burn,
             "clips": bool(ffmpeg and shutil.which("ffprobe")),
+            "silence": bool(ffmpeg and shutil.which("ffprobe")),
             "smart": importlib.util.find_spec("cv2") is not None
                      and importlib.util.find_spec("numpy") is not None,
             "subtitles": importlib.util.find_spec("faster_whisper") is not None}
@@ -240,7 +264,7 @@ class Workspace:
             if not source or source["path"].suffix.lower() == ".srt":
                 raise ValueError("Import a media source first.")
             caption_path = None
-            if mode in ("burn", "clips", "production"):
+            if mode in ("burn", "clips", "production", "silence"):
                 caption_id, caption_job_id = data.get("caption_id"), data.get("caption_job_id")
                 if isinstance(caption_id, str):
                     caption_record = self.sources.get(caption_id)
@@ -253,9 +277,9 @@ class Workspace:
                 if caption_path is None and (mode == "burn" or caption_id is not None or caption_job_id is not None):
                     raise ValueError("Import a corrected SRT or reuse generated captions.")
             available = capabilities()
-            if mode in ("reframe", "smart", "burn", "clips", "clip_export", "production") and not available["ffmpeg"]:
+            if mode in ("reframe", "smart", "burn", "clips", "clip_export", "production", "silence", "silence_export") and not available["ffmpeg"]:
                 raise ValueError("FFmpeg is required for video processing.")
-            capability = "clips" if mode == "clip_export" else mode
+            capability = {"clip_export": "clips", "silence_export": "silence"}.get(mode, mode)
             if mode != "reframe" and not available.get(capability, False):
                 raise ValueError("The optional " + capability + " dependencies are not installed.")
             if mode in ("clips", "production") and caption_path is None and not available["subtitles"]:
@@ -267,22 +291,28 @@ class Workspace:
                 raise ValueError("Install OpenCV for explicit smart framing or choose auto/crop/pad.")
             job_id = uuid.uuid4().hex
             suffix = {"subtitles": ".srt", "clips": ".json", "clip_export": ".zip",
-                      "production": ".zip"}.get(mode, ".mp4")
+                      "production": ".zip", "silence": ".json"}.get(mode, ".mp4")
             output = self.root / (job_id + suffix)
             download = Path(source["name"]).stem + ("-captions" if mode == "subtitles"
                        else "-smart" if mode == "smart" else "-captioned" if mode == "burn"
                        else "-clip-plan" if mode == "clips" else "-clips" if mode == "clip_export"
-                       else "-production" if mode == "production" else "-vertical") + suffix
+                       else "-production" if mode == "production" else "-pause-plan" if mode == "silence"
+                       else "-clean" if mode == "silence_export" else "-vertical") + suffix
             plan_path = selection_path = None
-            if mode == "clip_export":
+            if mode in ("clip_export", "silence_export"):
+                expected_mode = "clips" if mode == "clip_export" else "silence"
                 plan_id = data.get("plan_job_id")
                 plan_job = self.jobs.get(plan_id) if isinstance(plan_id, str) else None
-                if (not plan_job or plan_job["mode"] != "clips" or plan_job["status"] != "done"
+                if (not plan_job or plan_job["mode"] != expected_mode or plan_job["status"] != "done"
                         or plan_job["source_id"] != source_id):
                     raise ValueError("Analyze this video before exporting selected clips.")
                 plan_path = plan_job["output"]
                 plan_data = read_json(plan_path)
-                checked = validate_selection(data.get("selection"), plan_data["duration_ms"])
+                if mode == "silence_export":
+                    selected_cuts(plan_data, data.get("selection"))
+                    checked = data["selection"]
+                else:
+                    checked = validate_selection(data.get("selection"), plan_data["duration_ms"])
                 selection_path = self.root / (job_id + "-selection.json")
                 write_json(selection_path, checked)
             command = build_job(mode, source["path"], output, settings,
