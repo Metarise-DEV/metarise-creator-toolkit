@@ -37,11 +37,11 @@ On Windows PowerShell, use `.venv\Scripts\Activate.ps1` to activate the
 environment. The first subtitle transcription can download model weights.
 
 - Import a local video or audio file (up to 2 GB).
-- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **AI Clip Generator**, **Silence & fillers**, **AI B-roll Assistant**, or **One-Click Production** in the sidebar.
+- Select **Vertical video**, **Smart crop**, **Subtitles**, **Animated captions**, **Clip Generator**, **Silence & fillers**, **B-roll Planner**, or **One-Click Production** in the sidebar.
 - For animated captions, import a corrected SRT or select the last generated SRT, then choose a style.
-- For AI Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
+- For Clip Generator, choose a matching SRT or automatic transcription, review suggested clips, adjust ranges, and export the selected MP4/SRT pairs in a ZIP.
 - For Silence & fillers, analyze quiet audio, optionally use a matching SRT, review proposed cuts and export a shorter MP4.
-- For AI B-roll Assistant, analyze a matching transcript, import local visual assets, review suggested moments and render only the chosen inserts.
+- For B-roll Planner, analyze a matching transcript, import local visual assets, review suggested moments and render only the chosen inserts.
 - For One-Click Production, choose transcript analysis, framing and caption styling, then create a ZIP of captioned draft Reels in one job.
 - Adjust settings and start the export. Watch real job status and engine logs.
 - Preview the exported MP4 or SRT, then download the result.
@@ -257,7 +257,9 @@ generated SRT from this session). Choose style, font, size, position,
 safe margin and export quality. Studio does not automatically identify
 whether the SRT matches the selected video.
 
-## AI Clip Generator
+<a id="ai-clip-generator"></a>
+
+## Clip Generator
 
 Turn a local long-form video (such as your own YouTube recording) into a
 collection of short-form excerpts. The generator uses a timed transcript
@@ -266,7 +268,7 @@ videos or predict which clips will go viral.
 
 ### Graphical workflow
 
-1. Import the original video in Metarise Studio and choose **AI Clip Generator**.
+1. Import the original video in Metarise Studio and choose **Clip Generator**.
 2. Import a matching UTF-8 SRT, reuse the last locally generated SRT, or choose
    automatic multilingual transcription with faster-whisper.
 3. Set the minimum and maximum clip duration (20–60 seconds by default),
@@ -361,7 +363,9 @@ The export validates the plan against the exact source file digest and
 duration. It protects existing outputs unless `--overwrite` is supplied.
 Only the selected intervals are removed.
 
-## AI B-roll Assistant
+<a id="ai-b-roll-assistant"></a>
+
+## B-roll Planner
 
 Create a visual storyboard from a timed transcript, then manually match
 suggested insert slots with your own B-roll. It is a local keyword-based
@@ -370,7 +374,7 @@ download service. The optional Whisper engine can supply a transcript; the
 actual shot suggestions come from a small editable vocabulary for English,
 French and Arabic/Darija-related terms.
 
-1. Import a source video, then choose **AI B-roll Assistant**.
+1. Import a source video, then choose **B-roll Planner**.
 2. Choose a matching UTF-8 SRT file, reuse generated captions, or transcribe
    locally. Set insert length (1.5–5 s), spacing and maximum slots (1–12).
 3. Click **Find B-roll moments**. Each suggestion shows the source excerpt,
@@ -463,7 +467,7 @@ font and other settings.
 The workflow creates **drafts** for editorial review; it neither predicts
 reach nor posts to social platforms. It automatically accepts the top
 ranked candidates. For detailed manual clip selection, use the standalone
-AI Clip Generator review screen first. The renderer requires FFmpeg with
+Clip Generator review screen first. The renderer requires FFmpeg with
 libass and FFprobe; local transcription and smart framing have their
 respective optional dependencies. Smart Crop follows a spatial face
 target, not the active speaker. Native fonts and mixed-language speech
@@ -472,56 +476,14 @@ and uses high-quality intermediate encodes before the final caption render;
 this requires extra CPU time, disk space and re-encoding. The finished ZIP
 is staged and only published after all requested renders succeed.
 
-## Development and tests
+## Development and support
 
-```sh
-python3 -m unittest -v
-# Optional Node.js 18+ DOM-adapter smoke test:
-node --test test_studio_ui.js
-```
+See the [development guide](DEVELOPMENT.md) for automated checks,
+validation coverage, contributions and reproducible issue reports.
 
-Unit tests use the standard library. Integration tests generate short synthetic
-videos and verify both framing modes, output metadata, and audio handling
-using FFmpeg and FFprobe. They are skipped when either tool is unavailable.
-Subtitle tests check SRT formatting, Unicode text, file protection, and the
-Whisper adapter using a mocked backend. Actual speech recognition requires
-a separate test with a downloaded model and an authorized speech sample.
-Smart crop tests verify tracking, smoothing, missing-face behavior, PGM
-analysis decoding, and actual FFmpeg crop motion and audio preservation
-using synthetic video and simulated face detections. The OpenCV detector
-itself still needs validation on real face footage. Studio tests exercise the
-local HTTP API, authorization, upload validation, job routing and the real
-FFmpeg export/download path. Optional-engine jobs are mocked. The dependency-free
-Node smoke test exercises client-side controls and job payloads
-with a DOM adapter, not a rendered browser. Animated-caption tests verify
-SRT parsing, Unicode, cue styles, input safety and actual FFmpeg/libass
-pixel changes during an animated cue, with audio preservation. Studio
-routes uploaded and previously generated SRTs into the burn engine; the
-API routing tests mock the subprocess. Clip-generator tests verify ranking,
-non-overlap, duration bounds, actual MP4/SRT ZIP creation, and the end-to-end
-Studio HTTP analysis/export workflow with a synthetic source and SRT. The
-DOM-adapter test verifies edited clip ranges are sent to the exporter. Real
-speech transcription, editorial selection on real long-form footage, and
-visual browser checks still require testing. One-Click Production tests
-exercise real center/pad reframing, caption rendering, audio and ZIP
-packing, failure atomicity and the Studio HTTP path using synthetic
-footage. The smart branch renders with simulated face detections; the
-automatic-transcription adapter is exercised with a simulated transcript.
-Silence removal tests exercise event parsing, cue protection, filler proposals, source verification, actual audio/video cuts, retimed production captions, HTTP review/export and DOM-adapter selection. Synthetic tones and gaps are not substitutes for real speech tests.
-B-roll tests cover multilingual topic cues, bounded intervals, selection validation, actual still/video inserts, source-audio retention and the local API/DOM adapter. Real editorial relevance and visual review of the application still require testing.
-Real OpenCV detection, Whisper recognition and real long-form editorial
-quality remain unverified in this test environment.
-
-## Current scope
-
-This is an initial utility, not a full video editor. Word-level karaoke
-alignment, active-speaker tracking, visual scene-change analysis, and
-custom background styling are not implemented. Contributions that solve a concrete problem, include
-tests, and preserve source footage are welcome.
-
-Please open an issue before making large changes. For bug reports, share
-a reproducible command, OS, Python and FFmpeg versions, and a synthetic or
-authorized sample instead of confidential client footage.
+Studio focuses on preparing short-form video. Active-speaker tracking,
+word-level karaoke alignment, scene-change analysis, and custom background
+styling are outside its current scope.
 
 ## License
 
