@@ -57,6 +57,18 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_job("clips", Path("in.mp4"), Path("plan.json"), {"minimum": 30, "maximum": 10})
 
+    def test_production_command_routes(self):
+        command = build_job("production", Path("video.mp4"), Path("drafts.zip"),
+                            {"framing": "smart", "style": "accent", "count": 3},
+                            Path("captions.srt"))
+        self.assertEqual(Path(command[2]).name, "production_workflow.py")
+        self.assertEqual(command[command.index("--framing") + 1], "smart")
+        self.assertEqual(command[command.index("--style") + 1], "accent")
+        self.assertEqual(command[command.index("--transcript") + 1], "captions.srt")
+        with self.assertRaises(ValueError):
+            build_job("production", Path("video.mp4"), Path("drafts.zip"),
+                      {"minimum": 60, "maximum": 20})
+
     def test_filename_handling(self):
         self.assertEqual(safe_name("folder%2Fvideo%20test.mp4"), "video test.mp4")
         with self.assertRaises(ValueError):
@@ -260,6 +272,34 @@ class StudioTests(unittest.TestCase):
         with zipfile.ZipFile(__import__("io").BytesIO(bundle)) as archive:
             self.assertIn("clip-01.mp4", archive.namelist())
             self.assertIn("clip-01.srt", archive.namelist())
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe")
+                         and b"Render ASS subtitles" in subprocess.check_output(
+                             ["ffmpeg", "-hide_banner", "-filters"], stderr=subprocess.STDOUT),
+                         "FFmpeg with libass and FFprobe required")
+    def test_real_one_click_production(self):
+        import zipfile
+        video = self.root / "long-production.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "color=black:s=320x180:r=10", "-t", "3",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(video)], check=True)
+        source = self.upload(video.read_bytes())
+        _, data, _ = self.fetch("/api/captions", b"1\n00:00:00,000 --> 00:00:02,000\nWhy? Here is an example.",
+                                {"X-Filename": "captions.srt"})
+        caption_id = json.loads(data)["id"]
+        _, job = self.json_request("/api/jobs", {"mode": "production", "source_id": source["id"],
+                                  "caption_id": caption_id, "settings": {"minimum": 1, "maximum": 2,
+                                  "count": 1, "width": 100, "height": 180, "fps": 10,
+                                  "framing": "crop", "style": "pop"}})
+        result = self.wait_job(job["id"])
+        self.assertEqual(result["status"], "done", result.get("log"))
+        _, bundle, headers = self.fetch("/api/jobs/" + result["id"] + "/output")
+        self.assertEqual(headers["Content-Type"], "application/zip")
+        with zipfile.ZipFile(__import__("io").BytesIO(bundle)) as archive:
+            self.assertEqual(set(archive.namelist()), {"reel-01.mp4", "reel-01.srt", "manifest.json"})
+            manifest = json.loads(archive.read("manifest.json"))
+            self.assertTrue(manifest["drafts_require_review"])
+            self.assertEqual(manifest["effective_framing"], "crop")
 
 
 if __name__ == "__main__":
