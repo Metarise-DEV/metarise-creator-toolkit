@@ -69,6 +69,21 @@ class CommandTests(unittest.TestCase):
             build_job("production", Path("video.mp4"), Path("drafts.zip"),
                       {"minimum": 60, "maximum": 20})
 
+    def test_silence_command_routes(self):
+        cmd = build_job("silence", Path("video.mp4"), Path("plan.json"),
+                        {"threshold": -40, "minimum": 1.0, "padding": .3}, Path("source.srt"))
+        self.assertEqual(Path(cmd[2]).name, "silence_removal.py")
+        self.assertEqual(cmd[3], "analyze")
+        self.assertEqual(cmd[cmd.index("--transcript")+1], "source.srt")
+        with self.assertRaises(ValueError):
+            build_job("silence", Path("video.mp4"), Path("plan.json"), {"threshold": 0})
+        with self.assertRaises(ValueError):
+            build_job("production", Path("video.mp4"), Path("drafts.zip"), {"remove_silence":"true"})
+        cmd = build_job("production", Path("video.mp4"), Path("drafts.zip"),
+                        {"remove_silence": True, "silence_minimum": 1.0})
+        self.assertIn("--remove-silence", cmd)
+        self.assertEqual(cmd[cmd.index("--silence-minimum")+1], "1.0")
+
     def test_filename_handling(self):
         self.assertEqual(safe_name("folder%2Fvideo%20test.mp4"), "video test.mp4")
         with self.assertRaises(ValueError):
@@ -235,6 +250,31 @@ class StudioTests(unittest.TestCase):
         partial, fragment, _ = self.fetch(url, headers={"Range": "bytes=0-31"})
         self.assertEqual(partial, 206)
         self.assertEqual(fragment, content[:32])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_real_pause_review_workflow(self):
+        from test_silence_removal import make_video
+        video = self.root / "pause.mp4"
+        make_video(video)
+        source = self.upload(video.read_bytes())
+        _, result = self.json_request("/api/jobs", {"mode":"silence","source_id":source["id"],"settings":{}})
+        plan = self.wait_job(result["id"])
+        self.assertEqual(plan["status"], "done", plan.get("log"))
+        self.workspace.worker.join()
+        _, data, _ = self.fetch("/api/jobs/"+plan["id"]+"/output")
+        self.assertEqual(len(json.loads(data)["cuts"]),1)
+        request = {"mode":"silence_export","source_id":source["id"],
+                   "plan_job_id":plan["id"],"selection":[99],"settings":{}}
+        with self.assertRaises(HTTPError) as err:
+            self.json_request("/api/jobs",request)
+        self.assertEqual(err.exception.code,400)
+        request["selection"]=[1]
+        _, job = self.json_request("/api/jobs",request)
+        output = self.wait_job(job["id"])
+        self.assertEqual(output["status"],"done",output.get("log"))
+        _, mp4, headers = self.fetch("/api/jobs/"+job["id"]+"/output")
+        self.assertEqual(headers["Content-Type"],"video/mp4")
+        self.assertEqual(mp4[4:8],b"ftyp")
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_real_clip_workflow(self):
