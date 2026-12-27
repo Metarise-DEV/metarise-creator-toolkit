@@ -3,7 +3,7 @@
 ![Metarise Studio — Long-form in. Short-form out. A workflow from source footage to captioned vertical clips.](metarise-hero.svg)
 
 <p align="center">
-  <strong>One local workspace. Six video tools. One production workflow.</strong>
+  <strong>One local workspace. Seven video tools. One production workflow.</strong>
 </p>
 
 <p align="center">
@@ -70,6 +70,7 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. The first tra
 | **[Animated captions](USER_GUIDE.md#animated-captions)** | Burn SRT captions into the video with fade, pop or accent animation. |
 | **[AI Clip Generator](USER_GUIDE.md#ai-clip-generator)** | Rank transcript excerpts using editorial signals, review ranges and export selected clips. |
 | **[Silence & fillers](USER_GUIDE.md#silence--fillers)** | Review quiet gaps and optional isolated filler cues, then remove selected intervals. |
+| **[AI B-roll Assistant](USER_GUIDE.md#ai-b-roll-assistant)** | Plan transcript-based visual inserts, match local photos/videos by filename, and render reviewed choices over the source. |
 | **[One-Click Production](USER_GUIDE.md#one-click-production)** | Combine transcript analysis, clip selection, reframing, optional pause shortening and captions into a batch export. |
 
 ## From one recording to multiple drafts
@@ -80,6 +81,8 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. The first tra
 4. **Tighten (optional)** — shorten quiet gaps outside transcript cues, preserving caption timing.
 5. **Style captions** — select animation and layout.
 6. **Export** — download a ZIP with up to ten captioned MP4 drafts, retimed SRT files and a source-timestamp manifest.
+
+**Want to illustrate your story?** Use the standalone B-roll Assistant before burning captions. It proposes a storyboard, not newly generated footage; you choose and import authorized media. The source timeline stays unchanged, so existing SRT timing is retained.
 
 Default output: **1080 × 1920 · 9:16 · 30 fps**. Review every draft before sharing. Clip ranking suggests editorial candidates; it does not predict virality or replace a creator's judgment.
 
@@ -94,9 +97,9 @@ Studio keeps temporary media and job history for the current session. Download y
 
 ## Project status
 
-Metarise Studio is an early-stage toolkit. Automated tests cover the Python modules, local HTTP interface, FFmpeg export, audio preservation, caption rendering, reviewed silence removal, subtitle retiming and batch ZIP creation with synthetic footage. The JavaScript smoke test uses a DOM adapter.
+Metarise Studio is an early-stage toolkit. Automated tests cover the Python modules, local HTTP interface, FFmpeg export, audio preservation, caption rendering, reviewed silence removal, subtitle retiming, B-roll composition with preserved source audio and batch ZIP creation with synthetic footage. The JavaScript smoke test uses a DOM adapter.
 
-Real-world Whisper transcription, OpenCV face detection, editorial quality on real recordings, real speech pause/filler detection and visual browser testing of the application still need validation. Smart crop tracks a spatial face target, not the active speaker; captions use segment timing, not word-by-word karaoke.
+Real-world Whisper transcription, OpenCV face detection, editorial quality on real recordings, real speech pause/filler detection, B-roll editorial relevance and visual browser testing of the application still need validation. Smart crop tracks a spatial face target, not the active speaker; captions use segment timing, not word-by-word karaoke.
 
 See [development and tests](USER_GUIDE.md#development-and-tests) for commands and the detailed test scope.
 
