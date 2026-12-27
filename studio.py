@@ -23,6 +23,7 @@ import webbrowser
 
 from clip_generator import read_json, validate_selection, write_json
 from silence_removal import selected_cuts
+from broll_generator import ASSET_EXTENSIONS, MAX_ASSET_BYTES, validate_selection as validate_broll_selection
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD = 2 * 1024**3
@@ -34,7 +35,8 @@ MODE_NAMES = {"reframe": "Vertical conversion", "smart": "Face-aware crop",
               "subtitles": "Automatic subtitles", "burn": "Animated captions",
               "clips": "Find clips", "clip_export": "Export reviewed clips",
               "production": "One-Click Production", "silence": "Find pauses",
-              "silence_export": "Remove reviewed pauses"}
+              "silence_export": "Remove reviewed pauses", "broll": "Plan B-roll",
+              "broll_export": "Render reviewed B-roll"}
 
 
 def integer(data: dict, key: str, default: int, lo: int, hi: int,
@@ -66,6 +68,28 @@ def build_job(mode: str, source: Path, output: Path, settings: dict,
     """Validate settings and construct a subprocess argument list, never a shell command."""
     if mode not in MODE_NAMES or not isinstance(settings, dict):
         raise ValueError("Unknown processing mode or invalid settings.")
+    if mode == "broll":
+        command = [sys.executable, "-u", str(ROOT / "broll_generator.py"), "analyze",
+                   str(source), str(output), "--count", str(integer(settings, "count", 6, 1, 12)),
+                   "--seconds", str(number(settings, "seconds", 3, 1.5, 5)),
+                   "--gap", str(number(settings, "gap", 5, 2, 30))]
+        if captions:
+            command += ["--transcript", str(captions)]
+        else:
+            command += ["--model", choice(settings, "model", "small", {"tiny","base","small","medium","large-v3"}),
+                        "--language", choice(settings, "language", "auto", {"auto","ar","fr","en"})]
+            offline = settings.get("offline", False)
+            if type(offline) is not bool:
+                raise ValueError("Invalid offline setting.")
+            if offline:
+                command.append("--offline")
+        return command
+    if mode == "broll_export":
+        if not plan or not selection:
+            raise ValueError("Review a B-roll plan first.")
+        return [sys.executable, "-u", str(ROOT / "broll_generator.py"), "export",
+                str(source), str(plan), str(selection), str(output),
+                "--crf", str(integer(settings, "crf", 20, 0, 51))]
     if mode == "silence":
         command = [sys.executable, "-u", str(ROOT / "silence_removal.py"), "analyze",
                    str(source), str(output), "--threshold", str(number(settings, "threshold", -35, -60, -15)),
@@ -205,18 +229,21 @@ def capabilities() -> dict:
     return {"ffmpeg": ffmpeg is not None, "burn": burn, "production": burn,
             "clips": bool(ffmpeg and shutil.which("ffprobe")),
             "silence": bool(ffmpeg and shutil.which("ffprobe")),
+            "broll": bool(ffmpeg and shutil.which("ffprobe")),
             "smart": importlib.util.find_spec("cv2") is not None
                      and importlib.util.find_spec("numpy") is not None,
             "subtitles": importlib.util.find_spec("faster_whisper") is not None}
 
 
-def safe_name(value: str, captions: bool = False) -> str:
+def safe_name(value: str, captions: bool = False, broll: bool = False) -> str:
     name = unquote(value).replace("\\", "/").split("/")[-1]
     if not name or len(name) > 240 or any(ord(c) < 32 for c in name):
         raise ValueError("Invalid filename.")
     if captions and Path(name).suffix.lower() != ".srt":
         raise ValueError("Choose a UTF-8 SRT subtitle file.")
-    if not captions and Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
+    if broll and Path(name).suffix.lower() not in ASSET_EXTENSIONS:
+        raise ValueError("Choose a supported B-roll image or video.")
+    if not captions and not broll and Path(name).suffix.lower() not in MEDIA_EXTENSIONS:
         raise ValueError("Choose a supported video or audio file.")
     return name
 
@@ -230,7 +257,7 @@ class Workspace:
         self.jobs: dict[str, dict] = {}
         self.worker: threading.Thread | None = None
 
-    def create_source(self, name: str, stream, length: int) -> dict:
+    def create_source(self, name: str, stream, length: int, broll: bool = False) -> dict:
         source_id = uuid.uuid4().hex
         file = self.root / (source_id + Path(name).suffix.lower())
         try:
@@ -246,8 +273,11 @@ class Workspace:
             file.unlink(missing_ok=True)
             raise
         with self.lock:
+            if broll and sum(bool(item.get("broll")) for item in self.sources.values()) >= 24:
+                file.unlink(missing_ok=True)
+                raise ValueError("Library limit: 24 B-roll assets per session.")
             self.sources[source_id] = {"id": source_id, "name": name, "size": length,
-                                       "path": file}
+                                       "path": file, "broll": broll}
         return {"id": source_id, "name": name, "size": length}
 
     def start(self, data: dict) -> dict:
@@ -261,10 +291,10 @@ class Workspace:
             if self.worker is not None and self.worker.is_alive():
                 raise RuntimeError("Another job is running. Wait for it to finish.")
             source = self.sources.get(source_id)
-            if not source or source["path"].suffix.lower() == ".srt":
+            if not source or source.get("broll") or source["path"].suffix.lower() == ".srt":
                 raise ValueError("Import a media source first.")
             caption_path = None
-            if mode in ("burn", "clips", "production", "silence"):
+            if mode in ("burn", "clips", "production", "silence", "broll"):
                 caption_id, caption_job_id = data.get("caption_id"), data.get("caption_job_id")
                 if isinstance(caption_id, str):
                     caption_record = self.sources.get(caption_id)
@@ -277,12 +307,12 @@ class Workspace:
                 if caption_path is None and (mode == "burn" or caption_id is not None or caption_job_id is not None):
                     raise ValueError("Import a corrected SRT or reuse generated captions.")
             available = capabilities()
-            if mode in ("reframe", "smart", "burn", "clips", "clip_export", "production", "silence", "silence_export") and not available["ffmpeg"]:
+            if mode in ("reframe", "smart", "burn", "clips", "clip_export", "production", "silence", "silence_export", "broll", "broll_export") and not available["ffmpeg"]:
                 raise ValueError("FFmpeg is required for video processing.")
-            capability = {"clip_export": "clips", "silence_export": "silence"}.get(mode, mode)
+            capability = {"clip_export": "clips", "silence_export": "silence", "broll_export": "broll"}.get(mode, mode)
             if mode != "reframe" and not available.get(capability, False):
                 raise ValueError("The optional " + capability + " dependencies are not installed.")
-            if mode in ("clips", "production") and caption_path is None and not available["subtitles"]:
+            if mode in ("clips", "production", "broll") and caption_path is None and not available["subtitles"]:
                 raise ValueError("Import an SRT transcript or install the transcription dependencies.")
             settings = data.get("settings", {})
             if not isinstance(settings, dict):
@@ -291,16 +321,17 @@ class Workspace:
                 raise ValueError("Install OpenCV for explicit smart framing or choose auto/crop/pad.")
             job_id = uuid.uuid4().hex
             suffix = {"subtitles": ".srt", "clips": ".json", "clip_export": ".zip",
-                      "production": ".zip", "silence": ".json"}.get(mode, ".mp4")
+                      "production": ".zip", "silence": ".json", "broll": ".json"}.get(mode, ".mp4")
             output = self.root / (job_id + suffix)
             download = Path(source["name"]).stem + ("-captions" if mode == "subtitles"
                        else "-smart" if mode == "smart" else "-captioned" if mode == "burn"
                        else "-clip-plan" if mode == "clips" else "-clips" if mode == "clip_export"
                        else "-production" if mode == "production" else "-pause-plan" if mode == "silence"
-                       else "-clean" if mode == "silence_export" else "-vertical") + suffix
+                       else "-clean" if mode == "silence_export" else "-broll-plan" if mode == "broll"
+                       else "-broll" if mode == "broll_export" else "-vertical") + suffix
             plan_path = selection_path = None
-            if mode in ("clip_export", "silence_export"):
-                expected_mode = "clips" if mode == "clip_export" else "silence"
+            if mode in ("clip_export", "silence_export", "broll_export"):
+                expected_mode = {"clip_export":"clips", "silence_export":"silence", "broll_export":"broll"}[mode]
                 plan_id = data.get("plan_job_id")
                 plan_job = self.jobs.get(plan_id) if isinstance(plan_id, str) else None
                 if (not plan_job or plan_job["mode"] != expected_mode or plan_job["status"] != "done"
@@ -311,6 +342,19 @@ class Workspace:
                 if mode == "silence_export":
                     selected_cuts(plan_data, data.get("selection"))
                     checked = data["selection"]
+                elif mode == "broll_export":
+                    submitted = data.get("selection")
+                    if not isinstance(submitted, list) or not 1 <= len(submitted) <= 12:
+                        raise ValueError("Select media for 1–12 B-roll inserts.")
+                    checked = []
+                    for row in submitted:
+                        if not isinstance(row, dict) or not isinstance(row.get("asset_id"),str):
+                            raise ValueError("Choose an imported B-roll asset.")
+                        asset = self.sources.get(row["asset_id"])
+                        if not asset or not asset.get("broll"):
+                            raise ValueError("Choose a B-roll image or video imported into this workspace.")
+                        checked.append({"id": row.get("id"), "asset": str(asset["path"])})
+                    validate_broll_selection(plan_data,checked)
                 else:
                     checked = validate_selection(data.get("selection"), plan_data["duration_ms"])
                 selection_path = self.root / (job_id + "-selection.json")
@@ -487,14 +531,15 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             length = int(self.headers.get("Content-Length", "-1"))
-            if path in ("/api/upload", "/api/captions"):
+            if path in ("/api/upload", "/api/captions", "/api/broll-media"):
                 captions = path == "/api/captions"
-                limit = MAX_CAPTIONS if captions else MAX_UPLOAD
+                broll = path == "/api/broll-media"
+                limit = MAX_CAPTIONS if captions else MAX_ASSET_BYTES if broll else MAX_UPLOAD
                 if not 0 < length <= limit:
                     raise ValueError("Choose a nonempty file no larger than " +
-                                     ("5 MB." if captions else "2 GB."))
-                name = safe_name(self.headers.get("X-Filename", ""), captions)
-                data = self.workspace.create_source(name, self.rfile, length)
+                                     ("5 MB." if captions else "100 MB." if broll else "2 GB."))
+                name = safe_name(self.headers.get("X-Filename", ""), captions, broll)
+                data = self.workspace.create_source(name, self.rfile, length, broll)
                 self.respond(201, data)
                 return
             if path == "/api/jobs":
